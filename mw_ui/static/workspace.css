@@ -1,0 +1,39 @@
+.date-picker,.view-links { display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap }
+.date-picker { margin-bottom:7px }
+.date-picker input,.date-picker button,.view-links button {font:inherit;border:1px solid var(--line);background:#fff;color:var(--text);border-radius:4px;padding:4px 8px}
+.date-picker a,.date-picker label {font-size:12px}
+.report-date {margin:0 0 9px;color:var(--accent);font-size:13px;font-weight:650}
+.report-date span {margin-left:5px;font-weight:400;color:var(--muted)}
+.arranged-grid {grid-template-columns:repeat(2,minmax(0,1fr));align-items:stretch}
+.grid > .panel {align-self:stretch}
+#card-board .empty {min-height:0;padding:10px 4px}
+@media screen {
+  .daily-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  #card-board .measuring > .panel { align-self: start; }
+  #card-board .packed { grid-template-rows: var(--card-rows); row-gap: 0; }
+  #card-board .packed > .panel { grid-column: var(--card-column); grid-row: var(--card-row); align-self: stretch; }
+}
+@media screen and (max-width: 860px) {
+  .daily-grid { grid-template-columns: minmax(0,1fr); }
+}
+.drag-handle {cursor:grab;color:#647889;font-size:19px;line-height:1;border:0;background:transparent;padding:2px 6px}
+.drag-handle:focus-visible {outline:2px solid var(--accent)}
+.drop-target {outline:2px dashed var(--accent);outline-offset:-3px}
+.drag-handle+h2 {margin-right:auto}
+@media(max-width:760px){.arranged-grid{grid-template-columns:1fr}.date-picker{justify-content:start}}
+@media print {
+  @page {size:A4 landscape;margin:8mm}
+  body,.frame,.panel {background:white}
+  .topbar,.run-meta,.drag-handle,.footer,.trend-tooltip,.view-links {display:none!important}
+  .frame {max-width:none;padding:0}
+  .panel {box-shadow:none;break-inside:avoid}
+  details:not([open]) {display:none}
+}
+
+@media screen and (min-width:861px) {
+  :is(.daily-grid,.daily-arranged) {grid-template-columns:repeat(2,minmax(0,1fr));align-items:stretch}
+  #news {display:flex;flex-direction:column}
+  #news .news-list {display:grid;flex:1;align-content:space-around;gap:4px}
+}
+.drag-preview {border:2px dashed #698495;background:#edf2f5;box-shadow:none;pointer-events:auto}
+.drag-origin {position:absolute!important;opacity:0;pointer-events:none;width:1px;height:1px;overflow:hidden}

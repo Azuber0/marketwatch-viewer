@@ -1,0 +1,176 @@
+from .definitions import INVESTORS, MARKET_LABELS, SECTORS
+
+WON_PER_EOK = 100_000_000
+
+
+def tone(amount):
+    return "change up" if amount > 0 else "change down" if amount < 0 else "change"
+
+
+def waterfall(ranked, market, market_amount=None):
+    from .dashboard import _text, formatted
+    totals, running = [], 0
+    for name, values in ranked:
+        if values[0] is None:
+            continue
+        amount = values[0]["value"] / WON_PER_EOK
+        totals.append((name, running, running + amount, amount))
+        running += amount
+    if not totals:
+        return ""
+    reference = market_amount / WON_PER_EOK if market_amount is not None else None
+    lo = min(0, reference or 0, *(min(a, b) for _, a, b, _ in totals))
+    hi = max(0, reference or 0, *(max(a, b) for _, a, b, _ in totals))
+    span = hi - lo or 1
+    y = lambda value: 26 + (hi - value) / span * 168
+    left, right = 14, 580
+    step = (right - left) / len(totals)
+    width = step * .68
+    items = [f'<path class="water-zero" d="M{left} {y(0):.2f}H{right}"/>']
+    for i, (name,start,end,amount) in enumerate(totals):
+        x = left + (i + .5) * step
+        top = min(y(start),y(end))
+        style = "positive" if amount >= 0 else "negative"
+        value = formatted(amount, 0, signed=True)
+        items.append(f'<g tabindex="0" aria-label="{_text(name)} {value}억원"><title>{_text(name)} {value}억원 · '
+                     f'누적 {formatted(end, 0, signed=True)}억원</title><rect class="{style}" x="{x-width/2:.2f}" '
+                     f'y="{top:.2f}" width="{width:.2f}" height="{max(.9,abs(y(start)-y(end))):.2f}"/>'
+                     f'<text transform="translate({x+2:.2f} 210) rotate(-53)" text-anchor="end">{_text(name)}</text></g>')
+        if i < len(totals)-1:
+            items.append(f'<path class="water-join" d="M{x+width/2:.2f} {y(end):.2f}h{step-width:.2f}"/>')
+    if reference is None:
+        total = "미확보"
+        items.append(f'<text x="{right+10}" y="35">전체 합계</text><text x="{right+10}" y="50">미확보</text>')
+    else:
+        total = formatted(reference, 0, signed=True) + "억원"
+        level = y(reference)
+        items.append(f'<path class="water-total" fill="none" stroke="#333f4c" stroke-dasharray="5 3" '
+                     f'd="M{left} {level:.2f}H{right+5}"/><text x="{right+10}" y="{level-3:.2f}">전체 합계</text>'
+                     f'<text x="{right+10}" y="{level+12:.2f}">{total}</text>')
+    return (f'<svg class="sector-waterfall" viewBox="0 0 680 279" role="img" '
+            f'aria-label="{_text(market)} 업종별 외국인 순매수 워터폴 · 전체 합계 {total}">{"".join(items)}</svg>')
+
+
+
+def flow_page(watch):
+    from .dashboard import _badge, _panel, _table, _text, formatted, is_output, panel_grid
+    from .watch_panels import empty, ownership_panels, plot, point_cell
+
+    def cell(point):
+        if point is None:
+            return _badge("unavailable")
+        provisional = (' <small class="status warn">잠정</small>'
+                       if not is_output() and point["basis"] == "장중·잠정 집계" else "")
+        return (f'<div class="{tone(point["value"])}">'
+                f'{point_cell(point, factor=WON_PER_EOK, signed=True, digits=0)}{provisional}</div>')
+
+    def window(total, size, baseline):
+        value, count = total
+        if value is None:
+            return '—' if is_output() else f'<span class="muted">{count}/{size}일</span>'
+        return (f'<span class="{tone(value)}">{value / WON_PER_EOK:+,.0f}</span>'
+                f'<small class="fact-meta">기준 {_text(baseline["day"])}</small>')
+
+    market_rows = []
+    for market, entries in watch.get("markets", {}).items():
+        for investor, point, five, twenty, baseline in entries:
+            market_rows.append(f'<tr><th scope="row">{market} · {investor}</th>'
+                               f'<td class="number">{cell(point)}</td>'
+                               f'<td class="number">{window(five, 5, baseline)}</td>'
+                               f'<td class="number">{window(twenty, 20, baseline)}</td></tr>')
+    columns = (("시장 · 투자자", ""), ("최근 집계", "number"), ("5거래일", "number"), ("20거래일", "number"))
+    market_panel = _panel("시장별 순매수", _table(columns, "".join(market_rows), "시장별 순매수"),
+                          "억원", "card-32f864ed0c2e")
+
+    data = watch.get("flow_ytd", {})
+    references = watch.get("flow_sources", {})
+    spot_names = ("코스피 현물", "삼성전자+SK하이닉스")
+    curves = {name: data.get(name, ([], ""))[0] for name in spot_names}
+    title = "외국인 현물 누적 순매수대금"
+    chart = plot(curves, title, "연초부터 이어지는 원화 순매수대금 이력이 필요합니다.", "억원",
+                 domain=watch.get("ytd"))
+
+    def coverage_note(name):
+        _, status = data.get(name, ([], ""))
+        if is_output() or not status:
+            return ""
+        links = " · ".join(f'<a href="{_text(url)}" target="_blank" rel="noreferrer">{_text(label)}</a>'
+                           for label, url in references.get(name, []))
+        return f'<small class="fact-meta">{_text(name)} · {_text(status)} {links}</small>'
+
+    notes = [coverage_note(name) for name in spot_names]
+    pair = watch.get("flow_recent_pair")
+    if pair and not data.get("삼성전자+SK하이닉스", ([], ""))[0]:
+        rank_day, amount = pair
+        label = " · 다음 금융 순위" if not is_output() else ""
+        notes.append(f'<small class="fact-meta">삼성전자+SK하이닉스 · {rank_day} 당일 합산 '
+                     f'<b class="{tone(amount)}">{amount / WON_PER_EOK:+,.2f}억원</b>{label}</small>')
+    chart_panel = _panel(title, chart + "".join(notes), "연초 이후 · 억원", "card-81ffa66edde6")
+
+    industry_columns = (("업종", ""), *((name, "number") for name in INVESTORS.values()))
+    sector_panels, waterfall_panels = [], []
+    for scope, market in MARKET_LABELS.items():
+        title = f"{market} 업종별 순매수"
+        entries = [(n, v) for n, v in watch.get("industries", {}).get(market, []) if n in SECTORS[scope].values()]
+        dates = sorted({p["day"] for _, values in entries for p in values if p})
+        if not dates:
+            sector_panels.append(_panel(title, empty("확인된 업종별 순매수대금이 없습니다."), "억원"))
+            continue
+        # Use the same market snapshot for the ranking, including old saved dashboards.
+        latest = dates[-1]
+        ranked = [(name, [p if p and p["day"] == latest else None for p in values])
+                  for name, values in entries if any(p and p["day"] == latest for p in values)]
+        ranked.sort(key=lambda row: (row[1][0] is None, -row[1][0]["value"] if row[1][0] else 0, row[0]))
+        rows = []
+        for name, values in ranked:
+            cells = [f'<td class="number {tone(p["value"])}">{formatted(p["value"] / WON_PER_EOK, 0, signed=True)}</td>'
+                     if p else '<td class="number">—</td>' for p in values]
+            top = watch.get("sector_leaders", {}).get(market, {}).get(latest, {}).get(name, [])
+            description = [f"{i}. {stock} ({code}) · {cap/1e8:,.0f}억원"
+                           for i, (cap, stock, code) in enumerate(top, 1)]
+            tip = "\n".join(["보통주 시가총액 순", *description] +
+                            (["해당 기준일에 확인된 종목 없음"] if not top else []))
+            rows.append(f'<tr><th scope="row"><span tabindex="0" class="sector-trigger" '
+                        f'data-sector-tip="{_text(tip)}" aria-label="{_text(name + " · " + tip)}">'
+                        f'{_text(name)}</span></th>{"".join(cells)}</tr>')
+        market_total = next((p["value"] for investor, current, _, _, base in watch.get("markets", {}).get(market, [])
+                             if investor == INVESTORS["foreign"] for p in (current, base)
+                             if p and p["day"] == latest and p["unit"] == "KRW"), None)
+        bridge = waterfall(ranked, market, market_total)
+        if bridge:
+            waterfall_panels.append(_panel(f"{market} 업종별 외국인 순매수 워터폴", bridge, f"{latest} · 억원"))
+        source_notes = ""
+        if not is_output():
+            links = dict.fromkeys((p["label"], p["url"]) for _, values in ranked for p in values if p)
+            source_notes = "".join(f' · <a href="{_text(url)}" target="_blank" rel="noreferrer">{_text(label)}</a>'
+                                   for label, url in links)
+            if any(p and p["basis"] == "장중·잠정 집계" for _, values in ranked for p in values):
+                source_notes += " · 잠정"
+        note = f'<p class="fact-meta">기준일 {_text(latest)} · 외국인 순매수 내림차순 · 업종에 마우스를 올리면 시총 상위 최대 5개 보통주{source_notes}</p>'
+        sector_panels.append(_panel(title, note + _table(industry_columns, "".join(rows), title), "억원"))
+    contracts, coverage, source = watch.get("futures_contracts", ([], "미확보", None))
+    reference = ""
+    if source and not is_output():
+        reference = (f'<small class="fact-meta">{_text(coverage)} · <a href="{_text(source["url"])}" '
+                     f'target="_blank" rel="noreferrer">{_text(source["label"])}</a></small>')
+    title = "외국인 코스피200 선물 누적 순매수대금"
+    key = "코스피200 선물"
+    days = data.get(key, ([], ""))[0]
+    sub = "YTD · 억원"
+    if not days:
+        days = watch.get("futures_period", watch.get("flow_common", {}).get(key, []))
+        if days:
+            sub = f"확보기간 {days[0][0]} ~ {days[-1][0]} · 억원"
+    chart = plot({key: days}, title, "연초 첫 거래일부터 이어지는 선물 순매수대금이 필요합니다.", "억원",
+                 domain=watch.get("ytd") if sub.startswith("YTD") else None)
+    notes = coverage_note(key)
+    contract_detail = ""
+    if contracts and not is_output():
+        contract_detail = ('<details><summary>코스피200 선물 계약수 참고</summary>' +
+                           plot({"코스피200 선물": contracts}, "코스피200 선물 순매수 계약수", "", "계약",
+                                domain=watch.get("ytd")) + reference + '</details>')
+    contract_panel = _panel(title, chart + notes + contract_detail, sub, "card-279750c1e0eb")
+    return (panel_grid("flows-grid", [market_panel, chart_panel, contract_panel])
+            + panel_grid("flows-grid ownership-grid", ownership_panels(watch, ytd=True))
+            + panel_grid("flows-grid sector-grid", sector_panels)
+            + panel_grid("flows-grid sector-grid", waterfall_panels))

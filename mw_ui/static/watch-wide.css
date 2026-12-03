@@ -1,0 +1,52 @@
+.series-micron { --series-color: #292526; }
+.series-band-0 { --series-color: #939393; }
+.series-band-1 { --series-color: #797979; }
+.series-band-2 { --series-color: #606060; }
+.series-band-3 { --series-color: #474747; }
+.series-band-4 { --series-color: #303030; }
+.band-cards .panel h3 { margin: 8px 0 2px; font-size: 13px; }
+.band-cards .trend figcaption { gap: 3px 8px; }
+.band-cards details { margin: 4px 0 10px; }
+
+.watch-wide {
+  display: grid;
+  gap: 13px;
+}
+
+.watch-primary { grid-template-columns: repeat(2, minmax(0,1fr)); }
+.watch-wide .watch-bottom { margin-top: 0; }
+.watch-wide .trend svg { max-height: none; }
+.watch-wide .trend svg text { font-size: 12px; }
+.watch-wide .watch-bottom .trend svg text { font-size: 14px; }
+.watch-wide .trend polyline { vector-effect: non-scaling-stroke; stroke-width: 1.7px; }
+.watch-wide .trend figcaption { margin-top: 4px; }
+.watch-wide .axis-price { font-weight: 700; }
+.watch-wide .watch-chart-note { color: var(--muted); font-size: 11px; margin: 7px 0 0; }
+.watch-wide .watch-filters { overflow: visible; }
+.watch-wide .watch-filters a { color: var(--muted); }
+.watch-wide .watch-filters [aria-current] { color: var(--accent); }
+.history-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.history-picker select { font: inherit; border: 1px solid var(--line); background: #fff; color: var(--text); border-radius: 4px; padding: 4px 8px; }
+.history-disclosure { margin: 0; }
+
+@media (max-width: 860px) {
+  .watch-primary { grid-template-columns: minmax(0, 1fr); }
+  .history-grid { grid-template-columns: minmax(0, 1fr); }
+}
+
+.watch-wide .watch-bottom .band-plot svg text { font-size: 10px; }
+.watch-wide .watch-bottom .band-plot svg text.band-label { font-size: 10.5px; font-weight: 650; fill: #424242; }
+.band-leader { fill: none; stroke: var(--series-color); stroke-width: .8; }
+.watch-wide .band-plot polyline { stroke-width: 1.2px; }
+.watch-wide .band-plot :is(.series-samsung,.series-hynix,.series-micron) polyline { stroke-width: 2.6px; }
+.watch-wide .band-plot g polyline.price-halo { stroke: white; stroke-width: 4.4px; }
+.band-plot figcaption i { width: 14px; height: 2.5px; vertical-align: middle; }
+.band-cards .panel-heading { display: block; }
+.band-cards .drag-handle { float: right; }
+.band-cards .panel-note { display: block; text-align: left; margin-top: 3px; }
+.band-cards .panel h3 { padding-top: 5px; border-top: 1px solid var(--line); }
+.watch-topics {display:grid;gap:14px}
+.watch-topic {min-width:0}
+.watch-topic > h2 {font-size:14px;margin:0 0 7px;padding:6px 0;border-bottom:2px solid #8293a3}
+.watch-topic .topic-cards {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:stretch;gap:12px}
+@media screen and (max-width:760px) {.watch-topic .topic-cards {grid-template-columns:1fr}}
