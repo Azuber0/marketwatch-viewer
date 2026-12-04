@@ -36,4 +36,17 @@ def show_report(heading, tab, model, layout, *, example=False, latest="", supply
                  f'<p>{escape(" · ".join(notes))}</p></header>')
     page = render_dashboard(model, tab, example=example, output=True, embedded=True, layout=layout,
                             supply_targets=supply_targets)
-    st.iframe(inline_assets(page), height="content", alt=TABS[tab])
+    # The host scrolls while the content-height report iframe is replaced on rerun.
+    reset_on_tab_change = """<script>
+    {
+        const main = window.frameElement?.closest('[data-testid="stMain"]');
+        const tab = document.body.dataset.tab;
+        if (main && tab) {
+            if (main.dataset.marketReportTab && main.dataset.marketReportTab !== tab) {
+                main.scrollTo({top: 0, behavior: "instant"});
+            }
+            main.dataset.marketReportTab = tab;
+        }
+    }
+    </script>"""
+    st.iframe(inline_assets(page).replace("</body>", reset_on_tab_change + "</body>"), height="content", alt=TABS[tab])

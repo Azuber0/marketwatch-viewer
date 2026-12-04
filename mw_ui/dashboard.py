@@ -337,7 +337,7 @@ def _panel(title, content, note="", panel_id="", *, wide=False, market=""):
     if market:
         ident += f' data-desk-market="{_text(market)}"'
     meta = f'<span class="panel-note">{_text(note)}</span>' if note else ""
-    handle = ('<button type="button" class="drag-handle" draggable="true" aria-label="카드 이동" '
+    handle = ('<button type="button" class="drag-handle" aria-label="카드 이동" '
               'title="끌거나 방향키로 카드 이동">⠿</button>' if _VIEW.get().get("editable") else "")
     html = f'<section class="panel"{ident}><header class="panel-heading">{handle}<h2>{_text(title)}</h2>{meta}</header>{content}</section>'
     if "panels" in _VIEW.get():
@@ -403,9 +403,8 @@ def _daily(cards, news, example, memory_prices=None):
         for series, label, market, symbol, url in entries:
             controls = ""
             if _VIEW.get().get("editable"):
-                controls = (f'<span class="row-controls" data-row-panel="{panel}">'
-                            f'<button type="button" data-step="-1" aria-label="{_text(label)} 위로">↑</button>'
-                            f'<button type="button" data-step="1" aria-label="{_text(label)} 아래로">↓</button></span>')
+                controls = (f'<button type="button" class="row-handle" data-row-panel="{panel}" '
+                            f'aria-label="{_text(label)} 행 이동" title="끌거나 위아래 방향키로 행 이동">⠿</button>')
             result.append(_row(cards, series, label, symbol=symbol, chart_url=url, row_controls=controls,
                                market=market, group_start=bool(market and market != previous_market)))
             previous_market = market

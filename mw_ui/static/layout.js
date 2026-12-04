@@ -71,7 +71,6 @@ if (board) {
 }
 if (board && csrf) {
     const notice = document.querySelector("[data-layout-status]");
-    let moving;
     let saving = Promise.resolve();
     function cards() {
         return [...board.querySelectorAll("[data-card]")];
@@ -92,110 +91,192 @@ if (board && csrf) {
         }).catch(() => { notice.textContent = "배치 저장 실패. 새로고침해 저장된 배치를 확인하세요."; });
         return saving;
     }
-    board.addEventListener("click", event => {
-        const button = event.target.closest("[data-step]");
-        if (!button) return;
-        const row = button.closest("tr");
-        const step = Number(button.dataset.step);
-        const target = step < 0 ? row.previousElementSibling : row.nextElementSibling;
-        if (!target) return;
-        const body = row.parentElement;
-        body.insertBefore(row, step < 0 ? target : target.nextElementSibling);
-        for (const item of body.rows) {
-            const market = item.querySelector(".market")?.textContent;
-            item.classList.toggle("group-start", Boolean(market && market !== item.previousElementSibling?.querySelector(".market")?.textContent));
-        }
-        button.focus();
-        save([...body.rows].map(item => item.dataset.series), button.closest("[data-row-panel]").dataset.rowPanel);
-    });
-    function move(card, target) {
-        if (!card || !target || target === card) return;
-        const ordered = cards();
-        const old = ordered.indexOf(card), dest = ordered.indexOf(target);
-        ordered.splice(old, 1);
-        ordered.splice(dest, 0, card);
+    function saveCardOrder(card) {
         if (document.body.dataset.tab === "watch") {
-            const group = target.parentElement;
-            group.insertBefore(card, old < dest ? target.nextElementSibling : target);
-            board.dispatchEvent(new Event("cards-reordered"));
-            card.querySelector(".drag-handle")?.focus();
-            save([...board.querySelectorAll("[data-watch-slot]")].flatMap(slot =>
-                ["slot-" + slot.dataset.watchSlot, ...[...slot.querySelectorAll("[data-card]")].map(el => el.dataset.card)]));
-            return;
+            const slots = [...board.querySelectorAll("[data-watch-slot]")];
+            save(slots.flatMap(slot => ["slot-" + slot.dataset.watchSlot,
+                ...[...slot.querySelectorAll("[data-card]")].map(el => el.dataset.card)]));
         } else {
             const grid = document.createElement("div");
             grid.className = "grid arranged-grid " + document.body.dataset.tab + "-arranged";
-            grid.append(...ordered);
+            grid.append(...cards());
             board.replaceChildren(grid);
+            save(cards().map(el => el.dataset.card));
         }
+        card.querySelector(".drag-handle")?.focus({preventScroll:true});
         board.dispatchEvent(new Event("cards-reordered"));
-        card.querySelector(".drag-handle")?.focus();
-        save(ordered.map(el => el.dataset.card));
     }
-    board.addEventListener("dragstart", event => {
-        if (!event.target.closest(".drag-handle")) return;
-        moving = event.target.closest("[data-card]");
-        event.dataTransfer.effectAllowed = "move";
-        event.dataTransfer.setData("text/plain", moving.dataset.card);
-    });
-    let preview;
-    board.addEventListener("dragover", event => {
-        if (!moving) return;
-        const target = event.target.closest("[data-card]");
-        if ((!target || target === moving) && !preview?.contains(event.target)) return;
-        event.preventDefault();
-        event.dataTransfer.dropEffect = "move";
-        if (!target || target === moving) return;
-        if (!preview) {
-            preview = document.createElement("div");
-            preview.className = "panel drag-preview";
-            preview.setAttribute("aria-hidden", "true");
-            preview.style.minHeight = moving.getBoundingClientRect().height + "px";
-            board.classList.add("drag-active");
-            board.querySelectorAll(".packed").forEach(grid => grid.classList.remove("packed"));
-            moving.classList.add("drag-origin");
+
+    function saveRowOrder(row) {
+        const rows = [...row.parentElement.rows];
+        for (const item of rows) {
+            const market = item.querySelector(".market")?.textContent;
+            item.classList.toggle("group-start", Boolean(market && market !== item.previousElementSibling?.querySelector(".market")?.textContent));
         }
-        const r = target.getBoundingClientRect();
-        const grid = getComputedStyle(target.parentElement);
-        const horizontal = grid.display === "grid" && grid.gridTemplateColumns.split(" ").length > 1;
-        const before = horizontal ? event.clientX < r.left + r.width / 2 : event.clientY < r.top + r.height / 2;
-        const next = before ? target : target.nextElementSibling;
-        if (next !== preview) target.parentElement.insertBefore(preview, next);
-    });
-    function clearDrag() {
-        moving?.classList.remove("drag-origin");
+        const handle = row.querySelector(".row-handle");
+        handle.focus({preventScroll:true});
+        save(rows.map(item => item.dataset.series), handle.dataset.rowPanel);
+    }
+
+    let drag = null;
+    let scrollFrame = 0;
+    function clearRowMark() {
+        drag.target?.classList.remove("row-drop-before", "row-drop-after");
+        drag.target = null;
+    }
+    function showPosition(hit) {
+        const {item, x, y} = drag;
+        if (drag.row) {
+            const row = hit?.closest("tr[data-series]");
+            clearRowMark();
+            if (!row || row === item || row.parentElement !== item.parentElement) return false;
+            const rect = row.getBoundingClientRect();
+            drag.before = y < rect.top + rect.height / 2;
+            row.classList.add(drag.before ? "row-drop-before" : "row-drop-after");
+            drag.target = row;
+            return true;
+        }
+        if (hit && drag.preview?.contains(hit)) return true;
+        const card = hit?.closest("[data-card]");
+        if (!card || card === item || !board.contains(card)) return false;
+        if (!drag.preview) {
+            drag.preview = document.createElement("div");
+            drag.preview.className = "panel drag-preview";
+            drag.preview.setAttribute("aria-hidden", "true");
+            drag.preview.style.minHeight = item.getBoundingClientRect().height + "px";
+            item.classList.add("drag-origin");
+        }
+        const rect = card.getBoundingClientRect();
+        const grid = getComputedStyle(card.parentElement);
+        const columns = grid.display === "grid" && grid.gridTemplateColumns.split(" ").length > 1;
+        const before = columns ? x < rect.left + rect.width / 2 : y < rect.top + rect.height / 2;
+        const next = before ? card : card.nextElementSibling;
+        if (drag.preview !== next) card.parentElement.insertBefore(drag.preview, next);
+        return true;
+    }
+
+    // Use the nearest vertical scrollport that can still move in this direction.
+    // The iframe editor's viewport scrolls independently of the dashboard around it.
+    function scrollAtEdge(hit, elapsed) {
+        const root = document.scrollingElement;
+        for (let el = hit; el; el = el.parentElement) {
+            if (el.scrollHeight <= el.clientHeight ||
+                (el !== root && !/auto|scroll|overlay/.test(getComputedStyle(el).overflowY))) continue;
+            const bounds = el === root ? {top:0, bottom:innerHeight} : el.getBoundingClientRect();
+            const top = Math.max(0, bounds.top), bottom = Math.min(innerHeight, bounds.bottom);
+            const edge = Math.min(72, (bottom - top) / 4);
+            const y = drag.y;
+            if (edge <= 0 || y < top || y > bottom) continue;
+            const strength = y < top + edge ? -(1 - (y - top) / edge) :
+                y > bottom - edge ? 1 - (bottom - y) / edge : 0;
+            if (!strength) continue;
+            const previous = el.scrollTop;
+            el.scrollTop += Math.sign(strength) * Math.ceil(Math.abs(strength) * elapsed * .85);
+            if (el.scrollTop !== previous) return true;
+        }
+        return false;
+    }
+    function scrollTick(now) {
+        scrollFrame = 0;
+        if (!drag?.active) return;
+        const hit = document.elementFromPoint(drag.x, drag.y);
+        const elapsed = Math.min(32, Math.max(1, now - drag.lastFrame));
+        drag.lastFrame = now;
+        if (hit && scrollAtEdge(hit, elapsed)) {
+            showPosition(document.elementFromPoint(drag.x, drag.y));
+            scrollFrame = requestAnimationFrame(scrollTick);
+        }
+    }
+    function finish(commit = false) {
+        if (!drag) return;
+        const {id, item, row, preview, active, target, before} = drag;
+        clearRowMark();
+        drag = null;
+        cancelAnimationFrame(scrollFrame);
+        scrollFrame = 0;
+        if (board.hasPointerCapture(id)) board.releasePointerCapture(id);
+        item.classList.remove("drag-origin", "row-drag-origin");
         board.classList.remove("drag-active");
-        preview?.remove();
-        preview = moving = null;
-        board.dispatchEvent(new Event("cards-reordered"));
-    }
-    board.addEventListener("drop", event => {
-        if (!moving || !preview) return;
-        event.preventDefault();
-        const card = moving;
-        preview.replaceWith(card);
-        clearDrag();
-        if (document.body.dataset.tab === "watch") {
-            save([...board.querySelectorAll("[data-watch-slot]")].flatMap(slot =>
-                ["slot-" + slot.dataset.watchSlot, ...[...slot.querySelectorAll("[data-card]")].map(el => el.dataset.card)]));
-        } else {
-            const ordered = cards(), grid = document.createElement("div");
-            grid.className = "grid arranged-grid " + document.body.dataset.tab + "-arranged";
-            grid.append(...ordered);
-            board.replaceChildren(grid);
-            save(ordered.map(el => el.dataset.card));
+        if (active && commit && row && target) {
+            target.parentElement.insertBefore(item, before ? target : target.nextElementSibling);
+            saveRowOrder(item);
+        } else if (active && commit && !row && preview) {
+            preview.replaceWith(item);
+            saveCardOrder(item);
         }
-        card.querySelector(".drag-handle")?.focus();
-        board.dispatchEvent(new Event("cards-reordered"));
-    });
-    board.addEventListener("dragend", clearDrag);
-    board.addEventListener("keydown", event => {
-        if (!event.target.matches(".drag-handle")) return;
-        const step = {ArrowLeft:-1, ArrowUp:-1, ArrowRight:1, ArrowDown:1}[event.key];
-        if (!step) return;
+        preview?.remove();
+        if (active) board.dispatchEvent(new Event("cards-reordered"));
+    }
+    board.addEventListener("pointerdown", event => {
+        const handle = event.target.closest(".drag-handle, .row-handle");
+        if (!handle || drag || !event.isPrimary || event.button !== 0) return;
         event.preventDefault();
-        const list = cards(), card = event.target.closest("[data-card]");
-        move(card, list[list.indexOf(card) + step]);
+        handle.focus({preventScroll:true});
+        const row = handle.matches(".row-handle");
+        drag = {id:event.pointerId, row, item:handle.closest(row ? "tr" : "[data-card]"),
+            startX:event.clientX, startY:event.clientY};
+        board.setPointerCapture(event.pointerId);
+    });
+    document.addEventListener("pointermove", event => {
+        if (drag?.id !== event.pointerId) return;
+        if (event.pointerType === "mouse" && !event.buttons) {
+            finish();
+            return;
+        }
+        drag.x = event.clientX;
+        drag.y = event.clientY;
+        if (!drag.active) {
+            if (Math.hypot(drag.x - drag.startX, drag.y - drag.startY) < 4) return;
+            drag.active = true;
+            board.classList.add("drag-active");
+            if (drag.row) drag.item.classList.add("row-drag-origin");
+            else board.querySelectorAll(".packed").forEach(grid => grid.classList.remove("packed"));
+        }
+        showPosition(document.elementFromPoint(drag.x, drag.y));
+        if (!scrollFrame) {
+            drag.lastFrame = performance.now();
+            scrollFrame = requestAnimationFrame(scrollTick);
+        }
+    });
+    document.addEventListener("pointerup", event => {
+        if (drag?.id !== event.pointerId) return;
+        drag.x = event.clientX;
+        drag.y = event.clientY;
+        finish(drag.active && showPosition(document.elementFromPoint(drag.x, drag.y)));
+    });
+    document.addEventListener("pointercancel", event => { if (drag?.id === event.pointerId) finish(); });
+    board.addEventListener("lostpointercapture", event => {
+        if (event.target === board && drag?.id === event.pointerId) finish();
+    });
+    document.addEventListener("pointerout", event => {
+        if (drag?.id === event.pointerId && !event.relatedTarget) {
+            cancelAnimationFrame(scrollFrame);
+            scrollFrame = 0;
+        }
+    });
+    window.addEventListener("blur", () => finish());
+    window.addEventListener("pagehide", () => finish());
+    document.addEventListener("keydown", event => {
+        if (drag && event.key === "Escape") {
+            event.preventDefault();
+            finish();
+        }
+    });
+    board.addEventListener("keydown", event => {
+        const handle = event.target;
+        if (drag || !handle.matches(".row-handle, .drag-handle")) return;
+        const row = handle.matches(".row-handle");
+        const step = {ArrowLeft:-1, ArrowUp:-1, ArrowRight:1, ArrowDown:1}[event.key];
+        if (!step || (row && ["ArrowLeft", "ArrowRight"].includes(event.key))) return;
+        event.preventDefault();
+        const item = handle.closest(row ? "tr" : "[data-card]");
+        const list = row ? [...item.parentElement.rows] : cards();
+        const target = list[list.indexOf(item) + step];
+        if (!target) return;
+        target.parentElement.insertBefore(item, step < 0 ? target : target.nextElementSibling);
+        if (row) saveRowOrder(item);
+        else saveCardOrder(item);
+        handle.scrollIntoView({block:"nearest", inline:"nearest"});
     });
     document.querySelector("[data-reset-layout]")?.addEventListener("click", async () => {
         if (await save([]) && !notice.textContent.includes("게시 실패")) location.reload();
