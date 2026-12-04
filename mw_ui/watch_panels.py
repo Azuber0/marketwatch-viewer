@@ -8,6 +8,7 @@ from math import ceil, floor, isclose, log10
 from statistics import quantiles
 
 from .dashboard import _VIEW, _badge, _panel, _route, _row, _table, _text, formatted, is_output, panel_grid
+from .consensus import PROVIDERS, replace_consensus
 from .definitions import CLOSE_TABLE_EXTRAS, COMPANIES, INVESTORS
 
 
@@ -436,7 +437,7 @@ def company_numbers(company_data):
 <li>12M 선행 PER은 보통주 종가 ÷ 익월부터 12개월간의 예상 주당 지배주주 순이익(Earnings)입니다. 연간 전망을 각 회계연도에 속하는 월수로 가중합니다.</li>
 <li>12M 선행 PBR은 보통주 종가 ÷ 12개월 뒤 월말 예상 주당 장부가치(Book Value)입니다. 전망이 공표되면 양쪽 결산기 자본총액을 보간해 주식 수로 나눕니다. 다음 거래일부터 새 전망이 나올 때까지 그 BPS로 매일의 종가를 나눕니다. 대상월이 지나면 같은 관측일의 두 연간 자본 전망이 새 12개월 시점을 포함할 때만 다시 가중합니다. 관측일은 유지합니다. 차트에 마우스를 올리면 BPS 관측일을 볼 수 있습니다.</li>
 <li>Trailing PBR은 최근 공시된 분기말의 실제 주당 지배주주 자본을 씁니다. 후행 PER은 최근 연속 4개 분기의 실제 순이익 합계 기준입니다.</li>
-<li>국내 종목은 지배주주 총액을 보통주와 우선주 발행수 합계로 나눕니다. 마이크론은 USD 순이익과 자본 총액을 자기주식을 뺀 보통주 유통주식 수로 나눕니다. 마이크론 8월 결산의 순이익 전망에는 해외 FactSet·MarketScreener 관측값과, 보조 자료로 하나증권에 실린 Bloomberg 컨센서스를 사용하며, 조정 순이익 출처를 쓴 관측값은 계산 근거에 비GAAP로 표시합니다.</li>
+<li>국내 종목은 지배주주 총액을 보통주와 우선주 발행수 합계로 나눕니다. 마이크론은 USD 순이익과 자본 총액을 자기주식을 뺀 보통주 유통주식 수로 나눕니다. 삼성전자·SK하이닉스의 추정치는 FnGuide, 마이크론의 순이익·자본 추정치는 FactSet이 제공한 총액을 사용합니다.</li>
 <li>과거 종가는 해당 거래일 전날까지 공시·관측된 자료와 짝지었습니다. 두 회계연도 전망 중 하나가 없으면 선행값은 비워 둡니다.</li></ul></details>"""
     return _panel("수급·밸류에이션", _table(COMPARE, cells, "수급·밸류에이션") + guide, wide=True)
 
@@ -509,6 +510,9 @@ def grouped_watch_cards(defaults, layout):
 
 
 def watch_page(cards, watch, example, investor, layout=()):
+    if watch and not example and watch.get("consensus_providers") != PROVIDERS:
+        # Old portable files contain anonymous chart pairs. They cannot verify their provider.
+        watch = replace_consensus(watch, {})
     quotes = {**cards, **watch.get("quotes", {})}
     fields = (("종목", ""), ("거래일", "date"), ("종가", "number"), ("1D", "number"), ("출처 / 상태", ""))
     symbols = [(code, name, code) for code, name in COMPANIES.items()]
@@ -561,7 +565,7 @@ def watch_page(cards, watch, example, investor, layout=()):
         chart = plot(lines, title, f"{year}년 영업이익 전망 이력이 없습니다.", "조원", domain=ytd, consensus_fx=fx)
         old_key = "card-" + blake2s(f"{year}년 연간 영업이익 추정 이력".encode(), digest_size=6).hexdigest()
         detail = (f'<details class="source-only"><summary>출처·환산 기준</summary>국내 FnGuide · {links} · '
-                  '마이크론 FactSet / Stock Analysis / MarketScreener, 8월 결산. 관측일의 한국은행 ECOS 매매기준율을 '
+                  '마이크론 <a href="https://markets.businessinsider.com/stocks/mu-stock" target="_blank" rel="noreferrer">FactSet</a>, 8월 결산. 관측일의 한국은행 ECOS 매매기준율을 '
                   '우선하고 같은 날의 연준 H.10으로 보완합니다. 주말은 직전 공표 환율을 씁니다.</details>')
         consensus.append(_panel(title, chart + detail, "조원", old_key))
     book_lines = {name: [(d, v) for d, v, _ in book_observations(watch, name)]
