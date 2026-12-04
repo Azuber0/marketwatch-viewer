@@ -7,7 +7,7 @@ from hashlib import blake2s
 from math import ceil, floor, isclose, log10
 from statistics import quantiles
 
-from .dashboard import _badge, _panel, _route, _row, _table, _text, formatted, is_output, panel_grid
+from .dashboard import _VIEW, _badge, _panel, _route, _row, _table, _text, formatted, is_output, panel_grid
 from .definitions import CLOSE_TABLE_EXTRAS, COMPANIES, INVESTORS
 
 
@@ -49,7 +49,7 @@ def tick_label(value):
 
 
 def plot(series, title, missing, unit, *, dual_price=False, axis_units=None, bars=False, domain=None, max_gap_days=None,
-         right=None, styles=None, band_anchors=None, book_dates=None, close_ratios=None, band_breaks=()):
+         right=None, styles=None, band_anchors=None, book_dates=None, close_ratios=None, band_breaks=(), consensus_fx=None):
     usable = {name: [(day, value) for day, value in values
                      if not domain or domain[0] <= day <= domain[1]] for name, values in series.items()}
     usable = {name: values for name, values in usable.items() if values}
@@ -139,6 +139,9 @@ def plot(series, title, missing, unit, *, dual_price=False, axis_units=None, bar
             if band:
                 ratio = (close_ratios or {}).get(day)
                 shown = f"종가 기준 {formatted(ratio)}배" if ratio is not None else "종가 기준 배수 미확보"
+            if consensus_fx and name == "마이크론" and day in consensus_fx:
+                fx_day, rate, _ = consensus_fx[day]
+                shown += f" · {fx_day} 환율 {formatted(rate)}원/USD"
             if changes:
                 i = bisect_right(basis_starts, day) - 1
                 if i >= 0:
@@ -164,8 +167,8 @@ def plot(series, title, missing, unit, *, dual_price=False, axis_units=None, bar
             end_day, end_value = values[-1]
             end_labels.append((y_at(name, end_value), name, style, positions[end_day]))
             continue
-        extra = "" if band else f' {values[0][0]} ~ {values[-1][0]}'
-        legend.append(f'<span class="{style}"><i aria-hidden="true"></i>{_text(name)}{extra}</span>')
+        span_label = "" if band or _VIEW.get().get("tab") == "watch" else f" {values[0][0]} ~ {values[-1][0]}"
+        legend.append(f'<span class="{style}"><i aria-hidden="true"></i>{_text(name)}{span_label}</span>')
     for name, values in series.items():
         if name not in usable:
             style = SERIES_STYLE.get(name, "series-kospi")
@@ -216,13 +219,15 @@ def band_levels(ratios):
             for sixth in (0, 2, 3, 4, 6)]
 
 
-def band_basis_curve(days, prices, ratios, breaks=()):
+def band_basis_curve(days, prices, ratios, breaks=(), book_updates=None):
     """Join observed changes in the per-share fundamental. Never bridge a missing period."""
     curve, anchors, block = [], set(), []
 
     def connect(block):
         knots = [0]
         for i in range(1, len(block)):
+            if book_updates is not None and block[i][0] not in book_updates:
+                continue
             if not isclose(block[i][1], block[knots[-1]][1], rel_tol=1e-9):
                 knots.append(i)
         if knots[-1] != len(block) - 1:
@@ -237,7 +242,7 @@ def band_basis_curve(days, prices, ratios, breaks=()):
 
     for day in days:
         ordinal = date.fromisoformat(day).toordinal()
-        if block and (ordinal - block[-1][2] > 10 or day in breaks):
+        if block and day in breaks:
             connect(block)
             block = []
         block.append((day, prices[day] / ratios[day], ordinal))
@@ -264,27 +269,31 @@ def band_chart(watch, company, metric, label):
         for day, close in watch.get("archived_band_prices", {}).get(company, {}).items():
             prices.setdefault(day, close)
     actual_ratios = dict(watch.get("series", {}).get(metric, {}).get(company, []))
-    ratios, breaks = actual_ratios, set()
+    ratios = actual_ratios
+    fresh_days, book_updates = set(), None
     if metric == "pbr_forward":
-        # The close and its reported multiple remain visible even when the last
-        # equity estimate is stale. Stop the guides at the end of its quarter.
-        ratios, previous_vintage = {}, None
+        # Rolling a dated forecast into a new target month is not a new consensus
+        # observation. Interpolate guide prices between genuine observed revisions.
+        ratios, book_updates = {}, set()
+        previous_vintage = None
         for day, value, basis in book_observations(watch, company):
-            if not basis:
+            if not basis or basis[1] > day:
                 continue
-            vintage = date.fromisoformat(basis[1])
-            if not 0 <= (date.fromisoformat(day) - vintage).days <= 93:
-                continue
-            if previous_vintage and (vintage - previous_vintage).days > 93:
-                breaks.add(day)
             ratios[day] = value
-            previous_vintage = vintage
-    days = sorted(d for d in prices.keys() & ratios.keys() if prices[d] > 0 and ratios[d] > 0
-                  and dates and dates[0] <= d <= dates[1])
+            if basis[1] != previous_vintage:
+                book_updates.add(day)
+                previous_vintage = basis[1]
+            if (date.fromisoformat(day) - date.fromisoformat(basis[1])).days <= 93:
+                fresh_days.add(day)
+    sessions = sorted(d for d, price in prices.items() if price > 0 and dates and dates[0] <= d <= dates[1])
+    days = [d for d in sessions if ratios.get(d, 0) > 0]
     if len(days) < 2:
-        return "", f"{label} · 종가와 배수를 함께 확인한 {len(days)}거래일"
-    levels = band_levels([ratios[d] for d in days])
-    basis, anchors = band_basis_curve(days, prices, ratios, breaks)
+        return "", f"{label} · 산출 가능한 배수 부족"
+    breaks = {day for previous, day in zip(sessions, sessions[1:])
+              if ratios.get(previous, 0) <= 0 or (date.fromisoformat(day) - date.fromisoformat(previous)).days > 31}
+    sample = [ratios[d] for d in days if d in fresh_days] if metric == "pbr_forward" else []
+    levels = band_levels(sample if len(sample) >= 2 else [ratios[d] for d in days])
+    basis, anchors = band_basis_curve(days, prices, ratios, breaks, book_updates)
     styles, lines = {}, {}
     for i, level in enumerate(levels):
         name = f"{level:.1f}배"
@@ -293,11 +302,9 @@ def band_chart(watch, company, metric, label):
     lines["종가"] = sorted((d, value) for d, value in prices.items() if dates[0] <= d <= dates[1] and value > 0)
     styles["종가"] = SERIES_STYLE[company]
     unit = "USD" if company == "마이크론" else "원"
-    chart = plot(lines, f"{company} {label} 밴드", "", unit, domain=dates, max_gap_days=10,
+    chart = plot(lines, f"{company} {label} 밴드", "", unit, domain=dates, max_gap_days=31,
                  styles=styles, band_anchors=anchors, close_ratios=actual_ratios, band_breaks=breaks)
-    overlap = " · 반올림한 배수가 같은 선은 겹침" if len(set(levels)) < 5 else ""
-    note = f'{days[0]} ~ {days[-1]} · 배수 확인 {len(days)}거래일{overlap}'
-    return chart + f'<small class="fact-meta">{_text(note)}</small>', ""
+    return chart, ""
 
 
 def company_band_panel(watch, company, family):
@@ -316,10 +323,12 @@ def company_band_panel(watch, company, family):
         blocks.append(f'<details><summary>{second} 밴드</summary><p>{_text(missing_b)}</p></details>')
     method = ("3년간 확인한 양수 배수의 최저와 90백분위 사이에 ⅓·중간·⅔ 지점을 두고 소수 첫째 자리로 반올림합니다. "
               "밴드 가격은 배수에 주당 이익 또는 주당 자본을 곱한 값입니다. 관측점 사이의 선은 선형 보간합니다.")
+    if family == "PER":
+        method += " 순이익이 0 이하인 기간은 PER 산출 대상에서 제외합니다."
     if family == "PBR":
-        method += " 선행 밴드는 자본 추정치 관측 후 93일까지 표시하며, 관측 공백을 가로질러 연결하지 않습니다."
-    return _panel(f"{company} {family} 밴드", "".join(blocks) + f'<details><summary>산식</summary><p>{method}</p></details>',
-                  "최근 3년 · 상단은 90백분위" + (" · 선행 자본 추정 공백은 선을 끊어 표시" if family == "PBR" else ""))
+        method += (" 선행 PBR의 회색선은 자본 컨센서스 관측점 사이를 보간한 참고선입니다. "
+                   "배수 범위는 우선 관측 후 93일 이내 자료로 정하며, 커서에는 당시 종가 기준 실제 배수를 표시합니다.")
+    return _panel(f"{company} {family} 밴드", "".join(blocks) + f'<details><summary>산식</summary><p>{method}</p></details>')
 
 
 def point_cell(point, *, factor=1, signed=False, digits=2):
@@ -429,7 +438,7 @@ def company_numbers(company_data):
 <li>Trailing PBR은 최근 공시된 분기말의 실제 주당 지배주주 자본을 씁니다. 후행 PER은 최근 연속 4개 분기의 실제 순이익 합계 기준입니다.</li>
 <li>국내 종목은 지배주주 총액을 보통주와 우선주 발행수 합계로 나눕니다. 마이크론은 USD 순이익과 자본 총액을 자기주식을 뺀 보통주 유통주식 수로 나눕니다. 마이크론 8월 결산의 순이익 전망에는 해외 FactSet·MarketScreener 관측값과, 보조 자료로 하나증권에 실린 Bloomberg 컨센서스를 사용하며, 조정 순이익 출처를 쓴 관측값은 계산 근거에 비GAAP로 표시합니다.</li>
 <li>과거 종가는 해당 거래일 전날까지 공시·관측된 자료와 짝지었습니다. 두 회계연도 전망 중 하나가 없으면 선행값은 비워 둡니다.</li></ul></details>"""
-    return _panel("수급·밸류에이션", _table(COMPARE, cells, "수급·밸류에이션") + guide, "각 값에 기준일 표시", wide=True)
+    return _panel("수급·밸류에이션", _table(COMPARE, cells, "수급·밸류에이션") + guide, wide=True)
 
 
 def earnings_panel(company_data, domain):
@@ -461,20 +470,8 @@ def earnings_panel(company_data, domain):
         for (period, kind), values in sorted(periods.items()) if not domain or period >= domain[0])
     chart = plot(series, "분기 연결 영업이익", "분기별 실적을 확보하면 표시합니다.", "조원",
                  bars=True, domain=domain, right=PRICE_PLOT_RIGHT)
-    detail = ('<details><summary>분기 실적·추정치 확인</summary>' + _table(COMPARE, rows, "분기 연결 영업이익") + '</details>') if rows else ""
-    comparison = ""
-    paired = [(period, values[1], values[2]) for (period, kind), values in periods.items()
-              if kind == "실적" and values[1] and values[2] and values[2].get("fx")]
-    if paired:
-        period, hynix, micron = max(paired, key=lambda row: row[0])
-        fx = micron["fx"]
-        comparison = (f'<p class="watch-chart-note"><strong>{period[:4]} CQ{int(period[5:7]) // 3}</strong> · '
-                      f'SK하이닉스 {formatted(hynix["value"] / 1e12)}조원 ({_text(period)} 종료) · '
-                      f'마이크론 {formatted(micron["value"] / 1e12)}조원 '
-                      f'({_text(micron["fiscal_end"])} 종료, {formatted(micron["original_value"] / 1e9, 3)}십억 USD '
-                      f'× {formatted(fx["value"])}원/USD)</p>')
-    guide = '<p class="watch-chart-note">마이크론의 회계분기는 가장 가까운 달력 분기(CQ)에 배치합니다. 회계분기 종료일 당일 또는 직전 영업일 USD/KRW를 적용합니다.</p>'
-    return _panel("분기 연결 영업이익", chart + comparison + guide + detail, "최근 3년 · 조원 · 실적", wide=True)
+    detail = ('<details><summary>분기 실적·추정치 확인</summary><p>마이크론 회계분기는 마감일이 가장 가까운 달력 분기에 표시합니다.</p>' + _table(COMPARE, rows, "분기 연결 영업이익") + '</details>') if rows else ""
+    return _panel("분기 연결 영업이익", chart + detail, "조원 · 마이크론은 회계분기 말 환율", wide=True)
 
 
 def ownership_panels(watch, *, ytd=False):
@@ -488,11 +485,9 @@ def ownership_panels(watch, *, ytd=False):
         covered = watch.get("ownership_coverage", {}).get(code)
         note = ""
         if covered:
-            first, last, count = covered
-            note = (f'<small class="fact-meta" data-editor-only>전체 저장 {first} ~ {last} · {count:,}일</small>'
-                    f'<small class="fact-meta source-only"><a href="https://stock.naver.com/domestic/stock/{code}/tradingTrend" '
+            note = (f'<small class="fact-meta source-only"><a href="https://stock.naver.com/domestic/stock/{code}/tradingTrend" '
                     f'rel="noreferrer" target="_blank">Npay 증권</a></small>')
-        ownership_refs.append(_panel(title, chart + note, "YTD · %" if ytd else "최근 3년 · %"))
+        ownership_refs.append(_panel(title, chart + note, "%"))
     return ownership_refs
 
 
@@ -523,7 +518,7 @@ def watch_page(cards, watch, example, investor, layout=()):
     domain, ytd = watch.get("three_years"), watch.get("ytd")
     prices = _panel("일별 종가 추이", plot(watch.get("prices", {}), "일별 종가 추이",
                                         "일별 종가가 필요합니다.", "원", dual_price=True, domain=domain),
-                    "최근 3년 · 좌축은 삼성전자(원). 하이닉스·마이크론은 각 종목의 가격 범위로 높이를 맞추고 축을 생략했습니다.", wide=True)
+                    "좌축은 삼성전자(원) · 하이닉스와 마이크론은 각 주가 범위에 맞춰 표시", wide=True)
     series = watch.get("series", {})
     nav = []
     for key, name in INVESTORS.items():
@@ -536,7 +531,6 @@ def watch_page(cards, watch, example, investor, layout=()):
         flows = series.get(f"flow_{key}", {})
         chart = plot(flows, f"{name} 순매매 대금",
                      "투자자별 순매매 대금 원문을 확보하면 표시합니다.", "억원", max_gap_days=10)
-        chart += history_coverage(flows)
         annual = series.get("annual_flow_" + key, {})
         if any(annual.values()):
             chart += ('<details><summary>연도별 순매매 대금 · 억원</summary>'
@@ -544,10 +538,10 @@ def watch_page(cards, watch, example, investor, layout=()):
                       + '<small class="fact-meta">올해는 최근 집계일까지 · 원문 반올림 금액</small></details>')
         charts.append(f'<div id="quantity-{key}" data-quantity="{key}"{hidden}>{chart}</div>')
     quantities = _panel("종목별 순매매 대금", f'<div data-investor-module><nav class="watch-filters" '
-                        f'aria-label="투자자">{"".join(nav)}</nav>{"".join(charts)}</div>', "확보된 전체 기간 · 일별 · 억원")
+                        f'aria-label="투자자">{"".join(nav)}</nav>{"".join(charts)}</div>', "억원")
     references = [
         _panel(title, plot({k: v for k, v in series.get(key, {}).items() if k != "마이크론"}, title, reason, note.split(" · ")[0], domain=ytd),
-               "YTD · " + (note.split(" · ")[0] if is_output() else note))
+               note.split(" · ")[0] if is_output() else note)
         for key, title, note, reason in (
             ("loan_shares", "대차잔고 추이", "만 주 · 예탁결제원", "일별 대차잔고 주수 자료가 없습니다."),
             ("loan_reference", "대차잔고비중", "% · FnGuide 주간 참고", "주간 대차잔고비중 자료가 없습니다."),
@@ -559,37 +553,24 @@ def watch_page(cards, watch, example, investor, layout=()):
     consensus = []
     for year in (2027, 2028):
         title = f"{year}년 연간 영업이익 컨센서스 추이"
-        chart = plot(series.get(f"annual_consensus_{year}", {}), title,
-                     f"{year}년 영업이익 전망의 날짜별 기록이 없습니다.", "조원", domain=ytd,
-                     axis_units={"마이크론": ("우축", "십억 USD")})
+        lines = dict(series.get(f"annual_consensus_{year}", {}))
+        fx = watch.get("consensus_fx", {})
+        # The stored US series is in billions of USD; all plotted values are KRW trillions.
+        lines["마이크론"] = [(day, usd_bn * fx[day][1] / 1000)
+                            for day, usd_bn in lines.get("마이크론", []) if day in fx]
+        chart = plot(lines, title, f"{year}년 영업이익 전망 이력이 없습니다.", "조원", domain=ytd, consensus_fx=fx)
         old_key = "card-" + blake2s(f"{year}년 연간 영업이익 추정 이력".encode(), digest_size=6).hexdigest()
-        consensus.append(_panel(title, chart + f'<small class="fact-meta source-only">국내 FnGuide · {links} · 마이크론 FactSet / Stock Analysis / MarketScreener</small>',
-                                 "추정 기준일 · 국내 12월 결산(조원) · 마이크론 FY(십억 USD)", old_key))
-    valuation_day = watch.get("valuation_day", "")
-    last_closes = watch.get("valuation_closes", {})
-    latest_note = ""
-    if valuation_day and last_closes:
-        days = " · ".join(f"{name} {day}" for name, day in last_closes.items())
-        latest_note = f'<p class="watch-chart-note">{_text(valuation_day)} 평가에 적용한 최종 종가 · {_text(days)}</p>'
-    book_lines, old_vintages = {}, {}
-    for name in series.get("pbr_forward", {}):
-        book_lines[name] = []
-        for day, value, basis in book_observations(watch, name):
-            book_lines[name].append((day, value))
-            if name == "SK하이닉스" and ytd and ytd[0] <= day <= ytd[1] and basis and basis[1] < ytd[0]:
-                old_vintages.setdefault(basis[1], []).append(day)
-    notes = [f"하이닉스 {min(days)} ~ {max(days)} 종가에 {observed} 관측 자본 컨센서스 적용."
-             for observed, days in old_vintages.items()]
-    book_note = f'<small class="fact-meta">{_text(" ".join(notes))}</small>' if notes else ""
+        detail = (f'<details class="source-only"><summary>출처·환산 기준</summary>국내 FnGuide · {links} · '
+                  '마이크론 FactSet / Stock Analysis / MarketScreener, 8월 결산. 관측일의 한국은행 ECOS 매매기준율을 '
+                  '우선하고 같은 날의 연준 H.10으로 보완합니다. 주말은 직전 공표 환율을 씁니다.</details>')
+        consensus.append(_panel(title, chart + detail, "조원", old_key))
+    book_lines = {name: [(d, v) for d, v, _ in book_observations(watch, name)]
+                  for name in series.get("pbr_forward", {})}
     ratio_panels = [_panel(name, plot(book_lines if key == "pbr_forward" else series.get(key, {}), name,
                           "거래일 전에 공표되거나 확인된 재무 자료가 필요합니다.", "배",
                           domain=ytd, max_gap_days=10,
-                               book_dates=watch.get("book_dates") if key == "pbr_forward" else None)
-                          + (book_note + history_coverage(book_lines) if key == "pbr_forward" else ""),
-                          ("YTD · 일별 종가 ÷ 최근 관측한 예상 BPS" if key == "pbr_forward" else "YTD · 배 · 종가 전날 공표 기준"))
+                          book_dates=watch.get("book_dates") if key == "pbr_forward" else None), "배")
                           for key, name in (("pbr_forward", "12M 선행 PBR"), ("per_forward", "12M 선행 PER"), ("pbr", "Trailing PBR"))]
-    coverage_note = ('<p class="watch-chart-note" data-editor-only>미국의 공개자료에서 마이크론 종목의 국내형 투자자 분류별 '
-                     '순매매 대금은 아직 확보하지 못했습니다.</p>')
     groups = grouped_watch_cards({
         "primary": [daily, prices, company_numbers(companies), earnings_panel(companies, domain)],
         "ratios": ratio_panels,
@@ -607,11 +588,6 @@ def watch_page(cards, watch, example, investor, layout=()):
         topics.append(f'<section class="watch-topic" data-watch-slot="{key}"><h2>{title}</h2>'
                       + panel_grid("watch-bottom topic-cards", groups[key]) + '</section>')
     return (f'<div class="watch-wide">{row("primary", "watch-primary")}'
-            f'<div>{row("ratios", "watch-bottom ratio-cards")}{latest_note}</div>'
+            f'<div>{row("ratios", "watch-bottom ratio-cards")}</div>'
             f'{row("bands", "watch-bottom band-cards")}<div class="watch-topics">{"".join(topics)}</div>'
-            f'{coverage_note}</div>')
-
-
-def history_coverage(series):
-    return "".join(f'<small class="fact-meta">{_text(name)} · {values[0][0]} ~ {values[-1][0]} · '
-                   f'{len(values):,}거래일</small>' for name, values in series.items() if values)
+            '</div>')

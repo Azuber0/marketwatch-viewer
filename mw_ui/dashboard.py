@@ -435,7 +435,7 @@ def render_dashboard(model: dict, tab: str = "daily", example: bool = False, inv
         if key.startswith("row-") and len(parts := key.split("-", 2)) == 3:
             row_orders.setdefault(parts[1], []).append(parts[2])
     layout = [key for key in layout if not key.startswith("row-")]
-    context = _VIEW.set({"row_orders": row_orders, "embedded": embedded, "supply_targets": supply_targets, "paper_grid": paper_grid, "output": output, "paper": paper, "editable": bool(token) and not output,
+    context = _VIEW.set({"tab": tab, "row_orders": row_orders, "embedded": embedded, "supply_targets": supply_targets, "paper_grid": paper_grid, "output": output, "paper": paper, "editable": bool(token) and not output,
                          "as_of": model.get("as_of"), "panels": {}})
     try:
         return _render(model, tab, example, investor, layout, token, embedded)
