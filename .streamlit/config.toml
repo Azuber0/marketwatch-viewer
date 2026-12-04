@@ -3,8 +3,9 @@ runOnSave = true
 
 [theme]
 base = "light"
-primaryColor = "#176959"
+font = "Inter, Noto Sans KR, Apple SD Gothic Neo, Segoe UI, sans-serif"
+primaryColor = "#262626"
 backgroundColor = "#ffffff"
-secondaryBackgroundColor = "#f3f6f5"
-textColor = "#1e3430"
-borderColor = "#d6dfdc"
+secondaryBackgroundColor = "#f7f7f7"
+textColor = "#202020"
+borderColor = "#dddddd"

@@ -15,7 +15,7 @@ def viewer_header(latest=""):
                       key="market_masthead"):
         stamp = f'<small>최근 자료 <time>{escape(latest)}</time></small>' if latest else ""
         st.html(f'<div class="market-identity"><span class="market-symbol" aria-hidden="true"><i></i></span>'
-                f'<div><strong>Market Watch</strong>{stamp}</div></div>', width="content")
+                f'<strong>Market Watch</strong>{stamp}</div>', width="content")
         with st.container(horizontal=True, vertical_alignment="bottom", width="content", key="market_controls"):
             yield
 
