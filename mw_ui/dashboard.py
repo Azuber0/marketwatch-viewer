@@ -522,7 +522,7 @@ def _render(model, tab, example, investor, layout, token, embedded):
             tools += f'<a href="/report.pdf?date={day}">세 탭 PDF 저장</a>'
     if embedded:
         navigation = ""
-        controls = ""
+        controls = f'<div class="report-date"><time datetime="{_text(day)}">{_text(day)}</time> {history}</div>'
     else:
         navigation = f'<header class="topbar"><div class="topbar-inner"><a class="brand" href="{_route("/",example)}">MarketWatch</a><nav aria-label="대시보드">{"".join(tab_links)}</nav><span class="mode">{mode_label}</span></div></header>'
         controls = f'<div class="run-meta">{picker}<div class="view-links">{tools}</div></div>'
@@ -548,7 +548,7 @@ def _render(model, tab, example, investor, layout, token, embedded):
       {controls}
     </header>
     {example_note}
-    <div class="report-date">{_text(day)} {history}</div>
+    {"" if embedded else f'<div class="report-date">{_text(day)} {history}</div>'}
     <div id="card-board">{content}</div>
     <footer class="footer"><span>{"" if output else update}</span>{"" if output else version}</footer>
   </main>

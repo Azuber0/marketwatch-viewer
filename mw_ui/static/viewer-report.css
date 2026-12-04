@@ -1,0 +1,49 @@
+/* This stylesheet is inlined only in the Streamlit report. */
+@media screen {
+  :root {
+    --frame: #fff;
+    --text: #1e3430;
+    --muted: #52665e;
+    --line: #d6dfdc;
+    --table-head: #eff4f1;
+    --accent: #176959;
+  }
+  .frame { max-width: none; padding: 0 0 12px; }
+  .page-heading {
+    display: flex; align-items: end; justify-content: space-between;
+    gap: 12px 24px; padding: 6px 0 20px;
+  }
+  .page-heading h1 { font-size: clamp(25px, 2.5vw, 38px); line-height: 1.15; letter-spacing: -.045em; }
+  .page-heading p { margin-top: 6px; font-size: 13px; line-height: 1.5; }
+  .report-date {
+    margin: 0; flex: none; text-align: right; color: var(--text);
+    font-size: 15px; font-weight: 650; font-variant-numeric: tabular-nums;
+  }
+  .report-date span { display: block; margin: 3px 0 0; font-size: 11px; }
+  body[data-tab="flows"] #card-board { max-width: none; }
+  #card-board .panel {
+    border: 1px solid var(--line); border-top: 2px solid #8ca99c;
+    border-radius: 6px; padding: clamp(11px, 1.1vw, 17px);
+  }
+  .panel-heading { padding: 0 0 10px; }
+  .panel-heading h2 { color: #203e32; font-size: 16px; }
+  .panel-note { font-size: 11px; }
+  #card-board table { font-size: 12px; }
+  #card-board thead th { color: #415b4e; font-size: 11px; }
+  tbody th, tbody td { padding-block: 5px; border-bottom-color: #e6ece9; }
+  .watch-topic > h2 { color: #28523f; border-bottom: 1px solid #a6bcb0; font-size: 16px; }
+  .footer { display: none; }
+}
+@media screen and (max-width: 600px) {
+  .page-heading { align-items: start; flex-direction: column; gap: 7px; padding-bottom: 14px; }
+  .report-date { text-align: left; font-size: 12px; }
+  .report-date span { display: inline; margin-left: 6px; }
+  #card-board .panel { padding: 10px; }
+  body[data-tab="daily"] :is(th, td) { padding-inline: 3px; }
+  body[data-tab="daily"] :is(.symbol, .qualifier) {
+    display: block; margin: 2px 0 0; line-height: 1.3;
+    white-space: normal; overflow-wrap: anywhere;
+  }
+  body[data-tab="daily"] .date { min-width: 0; }
+  body[data-tab="daily"] .unit { white-space: normal; }
+}
