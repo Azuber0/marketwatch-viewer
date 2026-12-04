@@ -8,13 +8,36 @@ from .assets import inline_assets
 from .dashboard import BRAND_MARK, SUBTITLES, TABS, render_dashboard
 
 
+# Observe selection in the Streamlit document, which owns the scrollbar.
+# Its report iframe still displays the old tab while the server rebuilds the page.
+_TAB_SCROLL = """<script>
+(() => {
+    const main = document.querySelector('[data-testid="stMain"]');
+    if (!main || main.dataset.marketTabScroll) return;
+    main.dataset.marketTabScroll = "active";
+    const activeTab = '.st-key-market_navigation [role="tab"][aria-selected="true"]';
+    let current = main.querySelector(activeTab)?.textContent;
+    const observer = new MutationObserver(changes => {
+        if (!changes.some(change => change.target.matches(activeTab))) return;
+        const selected = main.querySelector(activeTab)?.textContent;
+        if (selected && selected !== current) {
+            main.scrollTo({top: 0, behavior: "instant"});
+            current = selected;
+        }
+    });
+    observer.observe(main, {attributes: true, subtree: true, attributeFilter: ["aria-selected"]});
+})();
+</script>"""
+
+
 def viewer_tab(example=False):
     st.html(Path(__file__).with_name("static") / "viewer-navigation.css")
     with st.container(horizontal=True, gap=None, vertical_alignment="center", key="market_masthead"):
         st.html(f'<div class="market-identity">{BRAND_MARK}<strong>MarketWatch</strong></div>', width="content")
         tabs = st.tabs(list(TABS.values()), key="market_navigation", on_change="rerun")
         mode = "예시 데이터" if example else "실데이터"
-        st.html(f'<span class="market-mode">{mode}</span>', width="content")
+        st.html(f'<span class="market-mode">{mode}</span>' + _TAB_SCROLL, width="content",
+                unsafe_allow_javascript=True)
     return next(key for key, panel in zip(TABS, tabs, strict=True) if panel.open)
 
 
@@ -36,17 +59,4 @@ def show_report(heading, tab, model, layout, *, example=False, latest="", supply
                  f'<p>{escape(" · ".join(notes))}</p></header>')
     page = render_dashboard(model, tab, example=example, output=True, embedded=True, layout=layout,
                             supply_targets=supply_targets)
-    # The host scrolls while the content-height report iframe is replaced on rerun.
-    reset_on_tab_change = """<script>
-    {
-        const main = window.frameElement?.closest('[data-testid="stMain"]');
-        const tab = document.body.dataset.tab;
-        if (main && tab) {
-            if (main.dataset.marketReportTab && main.dataset.marketReportTab !== tab) {
-                main.scrollTo({top: 0, behavior: "instant"});
-            }
-            main.dataset.marketReportTab = tab;
-        }
-    }
-    </script>"""
-    st.iframe(inline_assets(page).replace("</body>", reset_on_tab_change + "</body>"), height="content", alt=TABS[tab])
+    st.iframe(inline_assets(page), height="content", alt=TABS[tab])

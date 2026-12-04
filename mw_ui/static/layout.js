@@ -155,15 +155,39 @@ if (board && csrf) {
         return true;
     }
 
+    function scheduleScroll() {
+        if (!drag?.active || drag.x == null || scrollFrame) return;
+        drag.lastFrame = performance.now();
+        scrollFrame = requestAnimationFrame(scrollTick);
+    }
+
+    // IntersectionObserver reports the part of this frame visible through its host,
+    // in the same viewport coordinates as pointer events, even across local ports.
+    function observeViewport(state) {
+        const probe = document.createElement("span");
+        probe.style.cssText = "position:fixed;inset:0;pointer-events:none";
+        probe.setAttribute("aria-hidden", "true");
+        document.body.append(probe);
+        const observer = new IntersectionObserver(([entry]) => {
+            if (drag !== state) return;
+            state.viewport = entry.intersectionRect;
+            scheduleScroll();
+        }, {threshold:Array.from({length:101}, (_, i) => i / 100)});
+        observer.observe(probe);
+        state.stopObserving = () => { observer.disconnect(); probe.remove(); };
+    }
+
     // Use the nearest vertical scrollport that can still move in this direction.
     // The iframe editor's viewport scrolls independently of the dashboard around it.
     function scrollAtEdge(hit, elapsed) {
         const root = document.scrollingElement;
+        const visible = drag.viewport || {top:0, bottom:innerHeight, left:0, right:innerWidth};
+        if (drag.x < visible.left || drag.x > visible.right) return false;
         for (let el = hit; el; el = el.parentElement) {
             if (el.scrollHeight <= el.clientHeight ||
                 (el !== root && !/auto|scroll|overlay/.test(getComputedStyle(el).overflowY))) continue;
             const bounds = el === root ? {top:0, bottom:innerHeight} : el.getBoundingClientRect();
-            const top = Math.max(0, bounds.top), bottom = Math.min(innerHeight, bounds.bottom);
+            const top = Math.max(0, visible.top, bounds.top), bottom = Math.min(innerHeight, visible.bottom, bounds.bottom);
             const edge = Math.min(72, (bottom - top) / 4);
             const y = drag.y;
             if (edge <= 0 || y < top || y > bottom) continue;
@@ -191,6 +215,7 @@ if (board && csrf) {
         if (!drag) return;
         const {id, item, row, preview, active, target, before} = drag;
         clearRowMark();
+        drag.stopObserving?.();
         drag = null;
         cancelAnimationFrame(scrollFrame);
         scrollFrame = 0;
@@ -215,6 +240,7 @@ if (board && csrf) {
         const row = handle.matches(".row-handle");
         drag = {id:event.pointerId, row, item:handle.closest(row ? "tr" : "[data-card]"),
             startX:event.clientX, startY:event.clientY};
+        if (window !== window.parent) observeViewport(drag);
         board.setPointerCapture(event.pointerId);
     });
     document.addEventListener("pointermove", event => {
@@ -233,10 +259,7 @@ if (board && csrf) {
             else board.querySelectorAll(".packed").forEach(grid => grid.classList.remove("packed"));
         }
         showPosition(document.elementFromPoint(drag.x, drag.y));
-        if (!scrollFrame) {
-            drag.lastFrame = performance.now();
-            scrollFrame = requestAnimationFrame(scrollTick);
-        }
+        scheduleScroll();
     });
     document.addEventListener("pointerup", event => {
         if (drag?.id !== event.pointerId) return;
@@ -250,6 +273,7 @@ if (board && csrf) {
     });
     document.addEventListener("pointerout", event => {
         if (drag?.id === event.pointerId && !event.relatedTarget) {
+            drag.x = null;
             cancelAnimationFrame(scrollFrame);
             scrollFrame = 0;
         }
