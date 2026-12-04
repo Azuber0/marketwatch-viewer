@@ -13,10 +13,11 @@ if (document.body.matches(".output-page") && document.body.dataset.embedded === 
 // intact while letting each column stack independently between its outer edges.
 function packGrid(grid) {
     grid.classList.remove("packed");
-    const cards = [...grid.children];
+    const cards = [...grid.children].filter(card => !card.hasAttribute("data-desk-excluded"));
     const style = getComputedStyle(grid);
     const columns = style.gridTemplateColumns.split(" ").length;
-    if (grid.matches(".watch-primary, .sector-grid, .ratio-cards, .band-cards, .daily-grid, .daily-arranged, .topic-cards") || board.classList.contains("drag-active") || columns < 2 || cards.length <= columns || !cards.every(card => card.matches(".panel"))) return;
+    // A manually arranged grid follows its saved row order, independent of editor-only content.
+    if (grid.matches(".watch-primary, .sector-grid, .ratio-cards, .band-cards, .daily-grid, .arranged-grid, .topic-cards") || board.classList.contains("drag-active") || columns < 2 || cards.length <= columns || !cards.every(card => card.matches(".panel"))) return;
     const gap = parseFloat(style.rowGap);
     grid.classList.add("measuring");
     const heights = cards.map(card => Math.ceil(card.getBoundingClientRect().height));

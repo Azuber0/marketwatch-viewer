@@ -483,7 +483,7 @@ def _render(model, tab, example, investor, layout, token, embedded):
         ordered_panels = [panels[k] for k in ordered if k in panels]
         content = panel_grid(f"arranged-grid {tab}-arranged", ordered_panels)
     output = is_output()
-    desk = output and not _VIEW.get().get("paper")
+    screen = not _VIEW.get().get("paper")
     if output:
         markup = OutputMarkup()
         markup.feed(content)
@@ -528,18 +528,19 @@ def _render(model, tab, example, investor, layout, token, embedded):
         navigation = ""
         controls = f'<div class="report-date"><time datetime="{_text(day)}">{_text(day)}</time> {history}</div>'
     else:
-        navigation = f'<header class="topbar"><div class="topbar-inner"><a class="brand" href="{_route("/",example)}">{BRAND_MARK if desk else ""}MarketWatch</a><nav aria-label="대시보드">{"".join(tab_links)}</nav><span class="mode">{mode_label}</span></div></header>'
+        navigation = f'<header class="topbar"><div class="topbar-inner"><a class="brand" href="{_route("/",example)}">{BRAND_MARK}MarketWatch</a><nav aria-label="대시보드">{"".join(tab_links)}</nav><span class="mode">{mode_label}</span></div></header>'
         controls = f'<div class="run-meta">{picker}<div class="view-links">{tools}</div></div>'
 
     board = f'<div id="card-board">{content}</div>'
     desk_assets = ""
-    if desk:
-        desk_assets = ('<link rel="stylesheet" href="/static/viewer-report.css">'
-                       '<script src="/static/research-desk.js" defer></script>')
+    if screen:
+        desk_assets = '<link rel="stylesheet" href="/static/viewer-report.css">'
         if not embedded:
             desk_assets += '<link rel="stylesheet" href="/static/viewer-navigation.css">'
-        board = ('<div class="research-desk"><aside class="desk-rail" aria-label="표시 범위" hidden>'
-                 '<h2>표시 범위</h2><div class="desk-options"></div></aside>' + board + '</div>')
+        if output:
+            desk_assets += '<script src="/static/research-desk.js" defer></script>'
+            board = ('<div class="research-desk"><details class="desk-rail" hidden>'
+                     '<summary>표시 범위</summary><div class="desk-options"></div></details>' + board + '</div>')
     return f'''<!doctype html>
 <html lang="ko">
 <head>
@@ -558,7 +559,7 @@ def _render(model, tab, example, investor, layout, token, embedded):
   {navigation}
   <main class="frame">
     <header class="page-heading">
-      <div><h1>{_text(active_tab if desk else title)}</h1><p>{SUBTITLES[tab]}</p></div>
+      <div><h1>{_text(active_tab if screen else title)}</h1><p>{SUBTITLES[tab]}</p></div>
       {controls}
     </header>
     {example_note}

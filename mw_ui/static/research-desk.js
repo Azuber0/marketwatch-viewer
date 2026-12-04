@@ -55,6 +55,7 @@
         const button = event.target.closest("button[data-scope]");
         if (!button) return;
         const scope = button.dataset.scope;
+        rail.querySelector("summary").textContent = scope ? "표시 범위 · " + scope : "표시 범위";
         for (const [label, group] of groups) {
             for (const el of group.elements) el.toggleAttribute("data-desk-excluded", Boolean(scope && scope !== label));
         }

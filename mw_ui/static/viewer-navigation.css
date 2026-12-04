@@ -1,6 +1,10 @@
 [data-testid="stMainBlockContainer"] {
-  max-width: 1536px; margin-inline: auto;
-  padding: 3.75rem clamp(12px, 2.7vw, 36px) 2.5rem;
+  max-width: none; margin-inline: auto;
+  padding: 3.75rem 0 2.5rem;
+}
+/* The report iframe has the same frame and breakpoints as the local editor. */
+[data-testid="stLayoutWrapper"]:has(> :is(.st-key-market_masthead, .st-key-market_toolbar)) {
+  max-width: 1680px; margin-inline: auto; padding-inline: clamp(16px, 2.5vw, 40px);
 }
 .st-key-market_masthead {
   display: grid; grid-template-columns: max-content minmax(0, 1fr) max-content;
