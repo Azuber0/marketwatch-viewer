@@ -5,6 +5,7 @@ from datetime import date
 from decimal import Decimal, ROUND_HALF_UP
 from hashlib import blake2s
 from math import ceil, floor, isclose, log10
+from statistics import quantiles
 
 from .dashboard import _badge, _panel, _route, _row, _table, _text, formatted, is_output, panel_grid
 from .definitions import CLOSE_TABLE_EXTRAS, COMPANIES, INVESTORS
@@ -48,7 +49,7 @@ def tick_label(value):
 
 
 def plot(series, title, missing, unit, *, dual_price=False, axis_units=None, bars=False, domain=None, max_gap_days=None,
-         right=None, styles=None, band_anchors=None, book_dates=None, close_ratios=None):
+         right=None, styles=None, band_anchors=None, book_dates=None, close_ratios=None, band_breaks=()):
     usable = {name: [(day, value) for day, value in values
                      if not domain or domain[0] <= day <= domain[1]] for name, values in series.items()}
     usable = {name: values for name, values in usable.items() if values}
@@ -124,7 +125,8 @@ def plot(series, title, missing, unit, *, dual_price=False, axis_units=None, bar
             else:
                 if max_gap_days is not None:
                     current = date.fromisoformat(day)
-                    if previous and (current - previous).days > max_gap_days:
+                    if previous and ((current - previous).days > max_gap_days
+                                     or (band and name != "종가" and day in band_breaks)):
                         paths.append([])
                     previous = current
                 paths[-1].append((x, y))
@@ -206,13 +208,15 @@ def plot(series, title, missing, unit, *, dual_price=False, axis_units=None, bar
 
 
 def band_levels(ratios):
-    low, high = Decimal(str(min(ratios))), Decimal(str(max(ratios)))
+    low = Decimal(str(min(ratios)))
+    upper = quantiles(ratios, n=10, method="inclusive")[-1] if len(ratios) > 1 else ratios[0]
+    high = Decimal(str(upper))
     # The two trisection points and the midpoint give three inner lines.
     return [float((low + (high - low) * sixth / 6).quantize(Decimal("0.1"), rounding=ROUND_HALF_UP))
             for sixth in (0, 2, 3, 4, 6)]
 
 
-def band_basis_curve(days, prices, ratios):
+def band_basis_curve(days, prices, ratios, breaks=()):
     """Join observed changes in the per-share fundamental. Never bridge a missing period."""
     curve, anchors, block = [], set(), []
 
@@ -233,7 +237,7 @@ def band_basis_curve(days, prices, ratios):
 
     for day in days:
         ordinal = date.fromisoformat(day).toordinal()
-        if block and ordinal - block[-1][2] > 10:
+        if block and (ordinal - block[-1][2] > 10 or day in breaks):
             connect(block)
             block = []
         block.append((day, prices[day] / ratios[day], ordinal))
@@ -254,18 +258,33 @@ def book_observations(watch, name):
 
 
 def band_chart(watch, company, metric, label):
-    dates = watch.get("ytd")
+    dates = watch.get("three_years")
     prices = dict(watch.get("prices", {}).get(company, []))
     if metric == "pbr_forward":
-        prices.update(watch.get("archived_band_prices", {}).get(company, {}))
-    ratios = ({d: value for d, value, _ in book_observations(watch, company)} if metric == "pbr_forward"
-              else dict(watch.get("series", {}).get(metric, {}).get(company, [])))
+        for day, close in watch.get("archived_band_prices", {}).get(company, {}).items():
+            prices.setdefault(day, close)
+    actual_ratios = dict(watch.get("series", {}).get(metric, {}).get(company, []))
+    ratios, breaks = actual_ratios, set()
+    if metric == "pbr_forward":
+        # The close and its reported multiple remain visible even when the last
+        # equity estimate is stale. Stop the guides at the end of its quarter.
+        ratios, previous_vintage = {}, None
+        for day, value, basis in book_observations(watch, company):
+            if not basis:
+                continue
+            vintage = date.fromisoformat(basis[1])
+            if not 0 <= (date.fromisoformat(day) - vintage).days <= 93:
+                continue
+            if previous_vintage and (vintage - previous_vintage).days > 93:
+                breaks.add(day)
+            ratios[day] = value
+            previous_vintage = vintage
     days = sorted(d for d in prices.keys() & ratios.keys() if prices[d] > 0 and ratios[d] > 0
                   and dates and dates[0] <= d <= dates[1])
     if len(days) < 2:
         return "", f"{label} · 종가와 배수를 함께 확인한 {len(days)}거래일"
     levels = band_levels([ratios[d] for d in days])
-    basis, anchors = band_basis_curve(days, prices, ratios)
+    basis, anchors = band_basis_curve(days, prices, ratios, breaks)
     styles, lines = {}, {}
     for i, level in enumerate(levels):
         name = f"{level:.1f}배"
@@ -275,7 +294,7 @@ def band_chart(watch, company, metric, label):
     styles["종가"] = SERIES_STYLE[company]
     unit = "USD" if company == "마이크론" else "원"
     chart = plot(lines, f"{company} {label} 밴드", "", unit, domain=dates, max_gap_days=10,
-                 styles=styles, band_anchors=anchors, close_ratios=ratios)
+                 styles=styles, band_anchors=anchors, close_ratios=actual_ratios, band_breaks=breaks)
     overlap = " · 반올림한 배수가 같은 선은 겹침" if len(set(levels)) < 5 else ""
     note = f'{days[0]} ~ {days[-1]} · 배수 확인 {len(days)}거래일{overlap}'
     return chart + f'<small class="fact-meta">{_text(note)}</small>', ""
@@ -295,11 +314,12 @@ def company_band_panel(watch, company, family):
         blocks.append(f'<details><summary>{second} 밴드</summary>{plot_b}</details>')
     elif missing_b and not is_output():
         blocks.append(f'<details><summary>{second} 밴드</summary><p>{_text(missing_b)}</p></details>')
-    method = ("밴드는 재무 기준값이 바뀐 관측 지점을 직선으로 연결합니다. 중간 거래일의 선 높이는 보간값입니다. "
-              "관측된 양수 배수의 최저·⅓·중간·⅔·최고를 소수 첫째 자리로 반올림합니다. "
-              "각 배수에 그 거래일의 주당 이익 또는 주당 자본을 곱한 주가입니다.")
+    method = ("3년간 확인한 양수 배수의 최저와 90백분위 사이에 ⅓·중간·⅔ 지점을 두고 소수 첫째 자리로 반올림합니다. "
+              "밴드 가격은 배수에 주당 이익 또는 주당 자본을 곱한 값입니다. 관측점 사이의 선은 선형 보간합니다.")
+    if family == "PBR":
+        method += " 선행 밴드는 자본 추정치 관측 후 93일까지 표시하며, 관측 공백을 가로질러 연결하지 않습니다."
     return _panel(f"{company} {family} 밴드", "".join(blocks) + f'<details><summary>산식</summary><p>{method}</p></details>',
-                  "YTD · 회색선은 재무 관측점 사이를 선형 연결")
+                  "최근 3년 · 상단은 90백분위" + (" · 선행 자본 추정 공백은 선을 끊어 표시" if family == "PBR" else ""))
 
 
 def point_cell(point, *, factor=1, signed=False, digits=2):

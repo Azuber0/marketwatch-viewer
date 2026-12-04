@@ -1,0 +1,36 @@
+.st-key-market_navigation {
+  position: sticky;
+  top: 3.75rem;
+  z-index: 10;
+  background: #152634;
+  color: #fff;
+}
+.st-key-market_navigation [role="tablist"] {
+  display: flex;
+  gap: 0;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+.st-key-market_navigation [role="tab"] {
+  flex: 0 0 auto;
+  min-height: 46px;
+  padding: 0 clamp(10px, 2vw, 24px);
+  color: #c2d0da;
+  border-bottom: 3px solid transparent;
+}
+.st-key-market_navigation [role="tab"]:hover { background: #1c3141; color: #fff; }
+.st-key-market_navigation [role="tab"][aria-selected="true"] {
+  background: #213b4b;
+  border-color: #61dbc3;
+  color: #fff;
+  font-weight: 700;
+}
+.st-key-market_navigation [data-baseweb="tab-highlight"],
+.st-key-market_navigation [data-baseweb="tab-border"],
+.st-key-market_navigation [role="tabpanel"] { display: none; }
+@media (max-width: 640px) {
+  .st-key-market_navigation { margin-inline: -0.5rem; width: calc(100% + 1rem); }
+  .st-key-market_navigation [role="tab"] { padding-inline: 8px; }
+  .st-key-market_navigation [role="tab"] p { font-size: 0.82rem; white-space: nowrap; }
+}
+@media print { .st-key-market_navigation { display: none; } }

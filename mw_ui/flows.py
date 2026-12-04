@@ -60,10 +60,8 @@ def flow_page(watch):
     def cell(point):
         if point is None:
             return _badge("unavailable")
-        provisional = (' <small class="status warn">잠정</small>'
-                       if not is_output() and point["basis"] == "장중·잠정 집계" else "")
         return (f'<div class="{tone(point["value"])}">'
-                f'{point_cell(point, factor=WON_PER_EOK, signed=True, digits=0)}{provisional}</div>')
+                f'{point_cell(point, factor=WON_PER_EOK, signed=True, digits=0)}</div>')
 
     def window(total, size, baseline):
         value, count = total
@@ -73,15 +71,23 @@ def flow_page(watch):
                 f'<small class="fact-meta">기준 {_text(baseline["day"])}</small>')
 
     market_rows = []
-    for market, entries in watch.get("markets", {}).items():
+    confirmed = watch.get("confirmed_markets")
+    if confirmed is None:
+        # Older portable exports only carry a final baseline and two precomputed windows.
+        cutoff = (watch.get("ytd") or ("", ""))[1]
+        confirmed = {market: [(who, base, five, twenty, base) if base and base["day"] < cutoff
+                              else (who, None, (None, 0), (None, 0), None)
+                              for who, _, five, twenty, base in entries]
+                     for market, entries in watch.get("markets", {}).items()}
+    for market, entries in confirmed.items():
         for investor, point, five, twenty, baseline in entries:
             market_rows.append(f'<tr><th scope="row">{market} · {investor}</th>'
                                f'<td class="number">{cell(point)}</td>'
                                f'<td class="number">{window(five, 5, baseline)}</td>'
                                f'<td class="number">{window(twenty, 20, baseline)}</td></tr>')
-    columns = (("시장 · 투자자", ""), ("최근 집계", "number"), ("5거래일", "number"), ("20거래일", "number"))
+    columns = (("시장 · 투자자", ""), ("직전 확정치", "number"), ("5거래일", "number"), ("20거래일", "number"))
     market_panel = _panel("시장별 순매수", _table(columns, "".join(market_rows), "시장별 순매수"),
-                          "억원", "card-32f864ed0c2e")
+                          "기준일 이전 최근 확정 거래일 · 5일·20일은 해당 거래일까지 · 억원", "card-32f864ed0c2e")
 
     data = watch.get("flow_ytd", {})
     references = watch.get("flow_sources", {})

@@ -5,6 +5,7 @@ from pathlib import Path
 import streamlit as st
 
 from mw_ui.assets import inline_assets
+from mw_ui.viewer_navigation import viewer_tab
 from mw_ui.dashboard import TABS, render_dashboard
 from mw_ui.dataset import LIMIT, read_file
 
@@ -25,9 +26,8 @@ try:
     with path.open("rb") as stream:
         payload = stream.read(LIMIT)
     meta = report_bytes(payload)
-    heading, picker = st.columns([3, 1])
-    tab = heading.selectbox("화면", list(TABS), format_func=TABS.get)
-    day = picker.selectbox("기준일", meta["dates"])
+    tab = viewer_tab()
+    day = st.selectbox("기준일", meta["dates"], width=200)
     st.caption(("예시 데이터 · " if meta["example"] else "") + "마지막 데이터 기준일 " + meta["dates"][0])
     if meta.get("trimmed"):
         st.caption("용량 한도로 최근 기준일부터 담았습니다. 가장 오래된 기준일 " + meta["dates"][-1])
@@ -42,4 +42,4 @@ try:
 except (OSError, ValueError, EOFError, KeyError, TypeError, zlib.error):
     st.error("웹 열람 데이터를 읽을 수 없습니다. Daily에서 다시 내보낸 viewer_data.json.gz를 app.py 옆에 놓아 주세요.")
 
-# Viewer revision 81a47564375773451fa907a27742febacb5c7edf01ffaf52eb4582f4b6e48527
+# Viewer revision fbc654115c646a0a24e7e48e037e5d8f6091da1b50bb65305a24202939badefd
