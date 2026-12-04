@@ -1,4 +1,4 @@
-/* This stylesheet is inlined only in the Streamlit report. */
+/* Shared by the browser output and the self-contained Streamlit report. */
 @media screen {
   :root {
     --frame: #fff;
@@ -9,7 +9,29 @@
     --accent: #353535;
     font-family: Inter, "Noto Sans KR", "Apple SD Gothic Neo", "Segoe UI", sans-serif;
   }
-  .frame { max-width: none; padding: 0 0 12px; }
+  body[data-embedded="1"] .frame { max-width: none; padding: 0 0 12px; }
+  body[data-embedded="1"] .page-heading { display: none; }
+  body[data-embedded="0"] .frame { max-width: 1536px; padding: 18px clamp(12px, 2.7vw, 36px) 24px; }
+  .topbar-inner { max-width: 1536px; }
+  .research-desk { display: grid; grid-template-columns: minmax(0,1fr); align-items: start; }
+  .research-desk:has(.desk-rail:not([hidden])) {
+    grid-template-columns: clamp(152px, 18%, 228px) minmax(0,1fr); gap: clamp(20px,3vw,40px);
+  }
+  .desk-rail { padding-right: 16px; border-right: 1px solid var(--line); }
+  .desk-rail h2 { margin: 0 0 12px 8px; color: var(--muted); font-size: 12px; font-weight: 500; }
+  .desk-options { display: grid; gap: 3px; }
+  .desk-options button {
+    display: flex; justify-content: space-between; align-items: baseline; gap: 6px;
+    padding: 9px 10px; border: 0; border-radius: 5px; background: transparent; color: var(--text);
+    text-align: left; font: inherit; font-size: 13px; cursor: pointer;
+  }
+  .desk-options button:hover { background: #f7f7f8; }
+  .desk-options button[aria-pressed="true"] { background: #eeeef0; font-weight: 650; }
+  .desk-options button span { color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+  [data-desk-excluded], #card-board .grid:not(:has(> .panel:not([data-desk-excluded]))) { display: none; }
+  #card-board { min-width: 0; width: 100%; }
+  body:is([data-tab="daily"],[data-tab="flows"]) #card-board .grid { grid-template-columns: minmax(0,1fr); gap: 28px; }
+  #card-board .watch-wide .grid { gap: 20px; }
   .page-heading {
     display: flex; align-items: end; justify-content: space-between;
     gap: 12px 24px; padding: 6px 0 20px;
@@ -23,15 +45,14 @@
   .report-date span { display: block; margin: 3px 0 0; font-size: 11px; }
   body[data-tab="flows"] #card-board { max-width: none; }
   #card-board .panel {
-    border: 1px solid var(--line);
-    border-radius: 6px; padding: clamp(11px, 1.1vw, 17px);
+    border: 0; border-radius: 0; padding: 0;
   }
-  .panel-heading { padding: 0 0 10px; }
-  .panel-heading h2 { font-size: 16px; font-weight: 620; letter-spacing: -.025em; }
+  .panel-heading { padding: 0 0 10px; flex-wrap: wrap; }
+  .panel-heading h2 { font-size: 18px; font-weight: 620; letter-spacing: -.025em; }
   .panel-note { font-size: 11px; }
-  #card-board table { font-size: 12px; line-height: 1.35; font-variant-numeric: tabular-nums; }
+  #card-board table { font-size: 13px; line-height: 1.35; font-variant-numeric: tabular-nums; }
   #card-board thead th { color: #545454; font-size: 11px; font-weight: 600; }
-  tbody th, tbody td { padding-block: 5px; border-bottom-color: #ededed; }
+  tbody th, tbody td { padding-block: 8px; border-bottom-color: #ededed; }
   tbody tr.group-start:not(:first-child) > * { border-top-color: var(--line); }
   tbody tr:hover > * { background: #fafafa; }
   .watch-topic > h2 { border-bottom: 1px solid var(--line); font-size: 16px; font-weight: 620; }
@@ -45,11 +66,19 @@
   .sector-trigger { text-decoration-color: #999; }
   .footer { display: none; }
 }
+@media screen and (max-width: 760px) {
+  .research-desk:has(.desk-rail:not([hidden])) { grid-template-columns: minmax(0,1fr); gap: 15px; }
+  .desk-rail { padding: 0 0 10px; border: 0; border-bottom: 1px solid var(--line); }
+  .desk-rail h2 { margin: 0 0 5px; }
+  .desk-options { display: flex; flex-wrap: wrap; }
+  .desk-options button { padding: 6px 8px; }
+}
+@media print { .desk-rail { display: none; } }
 @media screen and (max-width: 600px) {
   .page-heading { align-items: start; flex-direction: column; gap: 7px; padding-bottom: 14px; }
   .report-date { text-align: left; font-size: 12px; }
   .report-date span { display: inline; margin-left: 6px; }
-  #card-board .panel { padding: 10px; }
+  #card-board table { font-size: 12px; }
   body[data-tab="daily"] :is(th, td) { padding-inline: 3px; }
   body[data-tab="daily"] :is(.symbol, .qualifier) {
     display: block; margin: 2px 0 0; line-height: 1.3;

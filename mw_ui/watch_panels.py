@@ -488,7 +488,7 @@ def ownership_panels(watch, *, ytd=False):
         if covered:
             note = (f'<small class="fact-meta source-only"><a href="https://stock.naver.com/domestic/stock/{code}/tradingTrend" '
                     f'rel="noreferrer" target="_blank">Npay 증권</a></small>')
-        ownership_refs.append(_panel(title, chart + note, "%"))
+        ownership_refs.append(_panel(title, chart + note, "%", market="코스피" if ytd else ""))
     return ownership_refs
 
 

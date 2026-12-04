@@ -4,9 +4,7 @@ from pathlib import Path
 
 import streamlit as st
 
-from mw_ui.assets import inline_assets
-from mw_ui.viewer_navigation import viewer_header, viewer_tab
-from mw_ui.dashboard import TABS, render_dashboard
+from mw_ui.viewer_navigation import show_report, viewer_tab, viewer_toolbar
 from mw_ui.dataset import LIMIT, read_file
 
 
@@ -26,9 +24,10 @@ try:
     with path.open("rb") as stream:
         payload = stream.read(LIMIT)
     meta = report_bytes(payload)
-    with viewer_header(latest=meta["dates"][0]):
+    tab = viewer_tab(example=meta["example"])
+    heading, controls = viewer_toolbar()
+    with controls:
         day = st.selectbox("기준일", meta["dates"], width=142)
-    tab = viewer_tab()
     if meta.get("trimmed"):
         st.caption("용량 한도로 최근 기준일부터 담았습니다. 가장 오래된 기준일 " + meta["dates"][-1])
     model = report_bytes(payload, day)
@@ -36,10 +35,9 @@ try:
     layout_file = ROOT / "viewer_layouts.json"
     if not meta["example"] and layout_file.is_file():
         layouts = json.loads(layout_file.read_text(encoding="utf-8"))
-    page = render_dashboard(model, tab, example=meta["example"], output=True, embedded=True,
-                            layout=layouts.get(tab, []), supply_targets=meta.get("supply_targets", []))
-    st.iframe(inline_assets(page), height="content", alt=TABS[tab])
+    show_report(heading, tab, model, layouts.get(tab, []), example=meta["example"],
+                latest=meta["dates"][0], supply_targets=meta.get("supply_targets", []))
 except (OSError, ValueError, EOFError, KeyError, TypeError, zlib.error):
     st.error("웹 열람 데이터를 읽을 수 없습니다. Daily에서 다시 내보낸 viewer_data.json.gz를 app.py 옆에 놓아 주세요.")
 
-# Viewer revision cd30a3b0fff21cbe03c3694e54d2d510295202aa005c5965e74897510e164a35
+# Viewer revision 260c6c2b96c29341956cc5ad9264042889d669dcf5da23f5ac7a75876ed787df

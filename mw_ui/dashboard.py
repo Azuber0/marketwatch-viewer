@@ -62,6 +62,12 @@ TABS = {
     "flows": "국내 수급",
     "watch": "삼성전자·SK하이닉스",
 }
+BRAND_MARK = '<span class="market-symbol" aria-hidden="true"><i></i></span>'
+SUBTITLES = {
+    "daily": "주요 시장의 현지 종가와 직전 거래일 대비 변화",
+    "flows": "코스피·코스닥과 주요 업종의 투자자별 순매수",
+    "watch": "종가·수급·실적·밸류에이션",
+}
 
 MARKETS = (
     ("kospi", "코스피"),
@@ -323,11 +329,13 @@ def _table(headings, rows, panel):
     return f'<div class="table-wrap"><table aria-label="{_text(panel)}"><thead><tr>{columns}</tr></thead><tbody>{rows}</tbody></table></div>'
 
 
-def _panel(title, content, note="", panel_id="", *, wide=False):
+def _panel(title, content, note="", panel_id="", *, wide=False, market=""):
     key = panel_id or "card-" + blake2s(title.encode(), digest_size=6).hexdigest()
     ident = f' id="{_text(key)}" data-card="{_text(key)}"'
     if wide:
         ident += ' data-wide="true"'
+    if market:
+        ident += f' data-desk-market="{_text(market)}"'
     meta = f'<span class="panel-note">{_text(note)}</span>' if note else ""
     handle = ('<button type="button" class="drag-handle" draggable="true" aria-label="카드 이동" '
               'title="끌거나 방향키로 카드 이동">⠿</button>' if _VIEW.get().get("editable") else "")
@@ -453,11 +461,6 @@ def _render(model, tab, example, investor, layout, token, embedded):
     run = model.get("run") or {}
     active_tab = TABS[tab]
     title = "삼성전자·SK하이닉스 Daily Watch" if tab == "watch" else active_tab
-    subtitles = {
-        "daily": "주요 시장의 현지 종가와 직전 거래일 대비 변화",
-        "flows": "코스피·코스닥과 주요 업종의 투자자별 순매수",
-        "watch": "종가·수급·실적·밸류에이션",
-    }
     tab_links = []
     for tab_id, name in TABS.items():
         current = ' aria-current="page"' if tab_id == tab else ""
@@ -480,6 +483,7 @@ def _render(model, tab, example, investor, layout, token, embedded):
         ordered_panels = [panels[k] for k in ordered if k in panels]
         content = panel_grid(f"arranged-grid {tab}-arranged", ordered_panels)
     output = is_output()
+    desk = output and not _VIEW.get().get("paper")
     if output:
         markup = OutputMarkup()
         markup.feed(content)
@@ -524,9 +528,18 @@ def _render(model, tab, example, investor, layout, token, embedded):
         navigation = ""
         controls = f'<div class="report-date"><time datetime="{_text(day)}">{_text(day)}</time> {history}</div>'
     else:
-        navigation = f'<header class="topbar"><div class="topbar-inner"><a class="brand" href="{_route("/",example)}">MarketWatch</a><nav aria-label="대시보드">{"".join(tab_links)}</nav><span class="mode">{mode_label}</span></div></header>'
+        navigation = f'<header class="topbar"><div class="topbar-inner"><a class="brand" href="{_route("/",example)}">{BRAND_MARK if desk else ""}MarketWatch</a><nav aria-label="대시보드">{"".join(tab_links)}</nav><span class="mode">{mode_label}</span></div></header>'
         controls = f'<div class="run-meta">{picker}<div class="view-links">{tools}</div></div>'
 
+    board = f'<div id="card-board">{content}</div>'
+    desk_assets = ""
+    if desk:
+        desk_assets = ('<link rel="stylesheet" href="/static/viewer-report.css">'
+                       '<script src="/static/research-desk.js" defer></script>')
+        if not embedded:
+            desk_assets += '<link rel="stylesheet" href="/static/viewer-navigation.css">'
+        board = ('<div class="research-desk"><aside class="desk-rail" aria-label="표시 범위" hidden>'
+                 '<h2>표시 범위</h2><div class="desk-options"></div></aside>' + board + '</div>')
     return f'''<!doctype html>
 <html lang="ko">
 <head>
@@ -539,17 +552,18 @@ def _render(model, tab, example, investor, layout, token, embedded):
   <link rel="stylesheet" href="/static/flows.css">
   <script src="/static/watch.js" defer></script>
   <script src="/static/layout.js" defer></script>
+  {desk_assets}
 </head>
 <body class="{'output-page' if output else 'edit-page'}" data-tab="{tab}" data-csrf="{_text(token) if not output else ''}" data-example="{int(example)}" data-embedded="{int(embedded)}">
   {navigation}
   <main class="frame">
     <header class="page-heading">
-      <div><h1>{_text(title)}</h1><p>{subtitles[tab]}</p></div>
+      <div><h1>{_text(active_tab if desk else title)}</h1><p>{SUBTITLES[tab]}</p></div>
       {controls}
     </header>
     {example_note}
     {"" if embedded else f'<div class="report-date">{_text(day)} {history}</div>'}
-    <div id="card-board">{content}</div>
+    {board}
     <footer class="footer"><span>{"" if output else update}</span>{"" if output else version}</footer>
   </main>
 </body>

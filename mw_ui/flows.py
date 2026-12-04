@@ -81,7 +81,7 @@ def flow_page(watch):
                      for market, entries in watch.get("markets", {}).items()}
     for market, entries in confirmed.items():
         for investor, point, five, twenty, baseline in entries:
-            market_rows.append(f'<tr><th scope="row">{market} · {investor}</th>'
+            market_rows.append(f'<tr data-desk-market="{_text(market)}"><th scope="row">{_text(market)} · {_text(investor)}</th>'
                                f'<td class="number">{cell(point)}</td>'
                                f'<td class="number">{window(five, 5, baseline)}</td>'
                                f'<td class="number">{window(twenty, 20, baseline)}</td></tr>')
@@ -112,7 +112,7 @@ def flow_page(watch):
         label = " · 다음 금융 순위" if not is_output() else ""
         notes.append(f'<small class="fact-meta">삼성전자+SK하이닉스 · {rank_day} 당일 합산 '
                      f'<b class="{tone(amount)}">{amount / WON_PER_EOK:+,.2f}억원</b>{label}</small>')
-    chart_panel = _panel(title, chart + "".join(notes), "연초 이후 · 억원", "card-81ffa66edde6")
+    chart_panel = _panel(title, chart + "".join(notes), "연초 이후 · 억원", "card-81ffa66edde6", market="코스피")
 
     industry_columns = (("업종", ""), *((name, "number") for name in INVESTORS.values()))
     sector_panels, waterfall_panels = [], {key: [] for key in INVESTORS}
@@ -121,10 +121,10 @@ def flow_page(watch):
         entries = [(n, v) for n, v in watch.get("industries", {}).get(market, []) if n in SECTORS[scope].values()]
         dates = sorted({p["day"] for _, values in entries for p in values if p})
         if not dates:
-            sector_panels.append(_panel(title, empty("확인된 업종별 순매수대금이 없습니다."), "억원"))
+            sector_panels.append(_panel(title, empty("확인된 업종별 순매수대금이 없습니다."), "억원", market=market))
             for key, label in INVESTORS.items():
                 waterfall_panels[key].append(_panel(f"{market} 업종별 {label} 순매수 워터폴",
-                                                     empty("업종별 순매수대금 미확보"), "억원"))
+                                                     empty("업종별 순매수대금 미확보"), "억원", market=market))
             continue
         # Use the same market snapshot for the ranking, including old saved dashboards.
         latest = dates[-1]
@@ -149,7 +149,7 @@ def flow_page(watch):
                                  if p and p["day"] == latest and p["unit"] == "KRW"), None)
             bridge = waterfall(ranked, market, market_total, investor=key)
             waterfall_panels[key].append(_panel(f"{market} 업종별 {label} 순매수 워터폴",
-                                                 bridge or empty("업종별 순매수대금 미확보"), f"{latest} · 억원"))
+                                                 bridge or empty("업종별 순매수대금 미확보"), f"{latest} · 억원", market=market))
         source_notes = ""
         if not is_output():
             links = dict.fromkeys((p["label"], p["url"]) for _, values in ranked for p in values if p)
@@ -158,7 +158,7 @@ def flow_page(watch):
             if any(p and p["basis"] == "장중·잠정 집계" for _, values in ranked for p in values):
                 source_notes += " · 잠정"
         note = f'<p class="fact-meta">기준일 {_text(latest)} · 외국인 순매수 내림차순 · 업종에 마우스를 올리면 시총 상위 최대 5개 보통주{source_notes}</p>'
-        sector_panels.append(_panel(title, note + _table(industry_columns, "".join(rows), title), "억원"))
+        sector_panels.append(_panel(title, note + _table(industry_columns, "".join(rows), title), "억원", market=market))
     contracts, coverage, source = watch.get("futures_contracts", ([], "미확보", None))
     reference = ""
     if source and not is_output():
@@ -180,7 +180,7 @@ def flow_page(watch):
         contract_detail = ('<details><summary>코스피200 선물 계약수 참고</summary>' +
                            plot({"코스피200 선물": contracts}, "코스피200 선물 순매수 계약수", "", "계약",
                                 domain=watch.get("ytd")) + reference + '</details>')
-    contract_panel = _panel(title, chart + notes + contract_detail, sub, "card-279750c1e0eb")
+    contract_panel = _panel(title, chart + notes + contract_detail, sub, "card-279750c1e0eb", market=key)
     return (panel_grid("flows-grid", [market_panel, chart_panel, contract_panel])
             + panel_grid("flows-grid ownership-grid", ownership_panels(watch, ytd=True))
             + panel_grid("flows-grid sector-grid", sector_panels)
