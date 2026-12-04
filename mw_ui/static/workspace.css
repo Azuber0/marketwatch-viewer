@@ -37,3 +37,10 @@
 }
 .drag-preview {border:2px dashed #698495;background:#edf2f5;box-shadow:none;pointer-events:auto}
 .drag-origin {position:absolute!important;opacity:0;pointer-events:none;width:1px;height:1px;overflow:hidden}
+
+.row-controls {display:inline-flex;gap:2px;margin-right:5px}
+.row-controls button {background:white;color:var(--muted);border:1px solid var(--line);border-radius:3px;cursor:pointer}
+.watch-primary {align-items:stretch}
+.watch-primary > .panel:has(.trend) {display:flex;flex-direction:column}
+.watch-primary > .panel:has(.trend) .trend {margin-inline:-5px}
+.ir-tooltip .ir-group {display:block;margin:3px 0}.ir-group strong {display:block;color:var(--text)}

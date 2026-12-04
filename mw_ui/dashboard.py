@@ -69,6 +69,7 @@ MARKETS = (
     ("sp500", "S&P 500"),
     ("nasdaq", "나스닥 종합"),
     ("sox", "필라델피아 반도체지수 (SOX)"),
+    ("nikkei225", "니케이 225"), ("vix", "VIX"), ("vkospi", "VKOSPI"),
     ("hsi", "항셍지수"),
     ("taiex", "대만 가권지수 (TAIEX)"),
 )
@@ -94,7 +95,7 @@ EQUITIES = (
              ("MSFT", "마이크로소프트", "MSFT"), ("GOOGL", "알파벳 A", "GOOGL"),
              ("AMZN", "아마존", "AMZN"), ("META", "메타", "META"),
              ("MU", "마이크론", "MU"), ("SNDK", "샌디스크", "SNDK"),
-             ("ANT", "앤드로픽", "ANT"), ("CRWV", "코어위브", "CRWV"),
+             ("ANT", "앤트로픽", "ANT"), ("CRWV", "코어위브", "CRWV"),
              ("ORCL", "오라클", "ORCL"))),
     ("일본", (("kioxia", "키옥시아", "285A"), ("6857", "어드반테스트", "6857"),
              ("6146", "디스코", "6146"), ("8035", "도쿄일렉트론 (TEL)", "8035"))),
@@ -102,6 +103,7 @@ EQUITIES = (
 CHART_EXCHANGES = {"한국": "KRX", "미국": "NASDAQ", "일본": "TSE"}
 
 MARKET_CHARTS = {
+    "nikkei225": "TVC:NI225", "vix": "CBOE:VIX",
     "kospi": "KRX:KOSPI", "kosdaq": "KRX:KOSDAQ", "sp500": "SP:SPX", "nasdaq": "NASDAQ:IXIC",
     "sox": "NASDAQ:SOX", "hsi": "HSI:HSI", "taiex": "TWSE:IX0001", "us10y": "FRED:DGS10",
     "kr10y": "TVC:KR10Y", "kr3y": "TVC:KR03Y", "usdkrw": "FX_IDC:USDKRW", "gold": "OANDA:XAUUSD",
@@ -112,6 +114,8 @@ MARKET_CHARTS = {
 def market_chart(series, card):
     if series == "dram_ddr5_spot":
         return "https://maerino.com/chart?series=memory_prices.dram.ddr5_16gb_2gx8.spot_avg"
+    if series == "vkospi":
+        return "https://www.investing.com/indices/kospi-volatility-chart"
     symbol = MARKET_CHARTS[series]
     if series in {"brent", "wti"}:
         if card.get("price_kind") == "spot":
@@ -241,7 +245,7 @@ def _value(card):
     value = card.get("value")
     if value is None:
         return '<span class="muted">—</span>'
-    unit = card.get("unit") or ""
+    unit = (card.get("unit") or "").replace("troy oz", "oz")
     gap = "" if unit == "%" else " "
     kind = card.get("price_kind", "")
     digits = 3 if kind == "bond_yield" or kind.startswith("memory_") else 2
@@ -253,7 +257,7 @@ def _detail(card):
         PRICE_KINDS.get(card.get("price_kind"), card.get("price_kind")),
         card.get("instrument"),
         card.get("exchange"),
-        "원문 공표 등락률" if card.get("published_change_pct") is not None else "",
+        ("직전 세션 동일 시각 대비" if card.get("source_id") in {"yahoo_brent_close", "yahoo_wti_close"} else "원문 공표 등락률") if card.get("published_change_pct") is not None else "",
         f'{card["contract_month"]} 월물' if card.get("contract_month") else "",
         f'마지막 거래일 {card["last_trade_date"]}' if card.get("last_trade_date") else "",
         f'공표일 {card["publication_date"]}' if card.get("publication_date") else "",
@@ -263,7 +267,7 @@ def _detail(card):
     return " · ".join(_text(part) for part in text_parts if part)
 
 
-def _row(cards, series, label, *, market=None, symbol=None, group_start=False, chart_url=None):
+def _row(cards, series, label, *, market=None, symbol=None, group_start=False, chart_url=None, row_controls=""):
     card = _card(cards, series)
     state = card.get("status") or ("unavailable" if series in EXPERIMENT else "planned")
     date = card.get("trade_date")
@@ -276,7 +280,7 @@ def _row(cards, series, label, *, market=None, symbol=None, group_start=False, c
         if card.get("definition"):
             kind = f'{kind} · {card["definition"]}'
     if card.get("series_id") == "brent_yahoo":
-        kind = "BZ=F · NYMEX 대표 선물"
+        kind = "BZ=F · " + (card.get("definition") or "NYMEX 대표 선물")
     contract = card.get("contract_month")
     if contract:
         qualifier = f'<small class="qualifier">{_text(contract)} {_text(kind or "월물")}</small>'
@@ -304,8 +308,8 @@ def _row(cards, series, label, *, market=None, symbol=None, group_start=False, c
     if card.get("period_label"):
         clock += f'<small class="symbol">{_text(card["period_label"])}</small>'
     return (
-        f'<tr class="{" ".join(classes)}"{detail_attr}>{market_cell}'
-        f'<th scope="row">{label_markup}{qualifier}</th>'
+        f'<tr data-series="{_text(series.lower())}" class="{" ".join(classes)}"{detail_attr}>{market_cell}'
+        f'<th scope="row">{row_controls}{label_markup}{qualifier}</th>'
         f'<td class="date">{_text(date) if date else "—"}{clock}{baseline}</td>'
         f'<td class="number">{_value(card)}</td><td class="number">{_change(card)}</td>'
         f'{source_cell}</tr>'
@@ -363,7 +367,12 @@ def _news_sections(news, example):
             content += f'<p class="news-sources">확인 필요 · {_text(", ".join(failures))}</p>'
         help_markup = ""
         if key == "supply":
-            targets = "".join(f'<span>{_text(label)}</span>' for label in _VIEW.get().get('supply_targets', ()))
+            groups = {key: [] for key in ("메모리", "비메모리", "장비", "수요처", "기타")}
+            for entry in _VIEW.get().get("supply_targets", ()):
+                group, label = entry if isinstance(entry, (list, tuple)) and len(entry) == 2 else ("기타", entry)
+                groups.get(group, groups["기타"]).append(str(label).replace("앤드로픽", "앤트로픽"))
+            targets = "".join(f'<span class="ir-group"><strong>{group}</strong>{_text(" · ".join(labels))}</span>'
+                              for group, labels in groups.items() if labels)
             help_markup = (
                 '<button type="button" class="ir-help" aria-label="공급망 실적·IR 대상 기업" '
                 'aria-describedby="supply-ir-targets">?</button>'
@@ -377,17 +386,32 @@ def _daily(cards, news, example, memory_prices=None):
     market_title = "주요 지수"
     macro_title = "금리·환율·원자재"
     equity_title = "관심 종목"
-    market_rows = "".join(_row(cards, series, label, chart_url=market_chart(series, cards.get(series, {}))) for series, label in MARKETS)
-    macro_rows = "".join(_row(cards, series, label, chart_url=market_chart(series, cards.get(series, {}))) for series, label in MACRO + MEMORY)
-    equity_rows = "".join(
-        _row(cards, series, label, market=market if index == 0 else "", symbol=symbol,
-             group_start=index == 0,
-             chart_url="https://www.tradingview.com/chart/?" + urlencode({
-                 "symbol": f'{("NYSE" if symbol == "ORCL" else CHART_EXCHANGES[market])}:{symbol}'
-             }))
-        for market, group in EQUITIES
-        for index, (series, label, symbol) in enumerate(group)
-    )
+    def rows_for(panel, entries):
+        order = _VIEW.get().get("row_orders", {}).get(panel, [])
+        ranks = {key: i for i, key in enumerate(order)}
+        entries = sorted(entries, key=lambda entry: ranks.get(entry[0].lower(), len(ranks)))
+        result = []
+        previous_market = None
+        for series, label, market, symbol, url in entries:
+            controls = ""
+            if _VIEW.get().get("editable"):
+                controls = (f'<span class="row-controls" data-row-panel="{panel}">'
+                            f'<button type="button" data-step="-1" aria-label="{_text(label)} 위로">↑</button>'
+                            f'<button type="button" data-step="1" aria-label="{_text(label)} 아래로">↓</button></span>')
+            result.append(_row(cards, series, label, symbol=symbol, chart_url=url, row_controls=controls,
+                               market=market, group_start=bool(market and market != previous_market)))
+            previous_market = market
+        return "".join(result)
+
+    def market_entries(items):
+        return [(key, label, None, None, market_chart(key, cards.get(key, {}))) for key, label in items]
+
+    market_rows = rows_for("indices", market_entries(MARKETS))
+    macro_rows = rows_for("macro", market_entries(MACRO + MEMORY))
+    equity_rows = rows_for("stocks", [
+        (key, label, market, symbol, "https://www.tradingview.com/chart/?" + urlencode({
+            "symbol": f'{("NYSE" if symbol == "ORCL" else CHART_EXCHANGES[market])}:{symbol}'}))
+        for market, group in EQUITIES for key, label, symbol in group])
     daily_columns = (("거래일", "date"), ("종가", "number"), ("1D", "number"), ("출처 / 상태", ""))
     macro_columns = (("지표", ""), ("관측일", "date"), ("값", "number"), ("1D", "number"), ("출처 / 상태", ""))
     market_panel = _panel(market_title, _table((("지수", ""),) + daily_columns, market_rows, market_title), "현지 종가", "major-indices")
@@ -406,7 +430,12 @@ def _daily(cards, news, example, memory_prices=None):
 
 def render_dashboard(model: dict, tab: str = "daily", example: bool = False, investor: str = "foreign",
                      *, output=False, layout=(), token="", embedded=False, paper=False, paper_grid=None, supply_targets=()) -> str:
-    context = _VIEW.set({"embedded": embedded, "supply_targets": supply_targets, "paper_grid": paper_grid, "output": output, "paper": paper, "editable": bool(token) and not output,
+    row_orders = {}
+    for key in layout:
+        if key.startswith("row-") and len(parts := key.split("-", 2)) == 3:
+            row_orders.setdefault(parts[1], []).append(parts[2])
+    layout = [key for key in layout if not key.startswith("row-")]
+    context = _VIEW.set({"row_orders": row_orders, "embedded": embedded, "supply_targets": supply_targets, "paper_grid": paper_grid, "output": output, "paper": paper, "editable": bool(token) and not output,
                          "as_of": model.get("as_of"), "panels": {}})
     try:
         return _render(model, tab, example, investor, layout, token, embedded)

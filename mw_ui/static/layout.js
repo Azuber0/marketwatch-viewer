@@ -3,6 +3,12 @@
 document.querySelector("[data-print]")?.addEventListener("click", () => window.print());
 const board = document.getElementById("card-board");
 const csrf = document.body.dataset.csrf;
+const layoutKey = "marketwatch-layout-" + document.body.dataset.example + "-" + document.body.dataset.tab;
+if (document.body.matches(".output-page") && document.body.dataset.embedded === "0") {
+    window.addEventListener("storage", event => {
+        if (event.key === layoutKey) location.reload();
+    });
+}
 // Measure the cards at their actual column width. Keep DOM and keyboard order
 // intact while letting each column stack independently between its outer edges.
 function packGrid(grid) {
@@ -10,7 +16,7 @@ function packGrid(grid) {
     const cards = [...grid.children];
     const style = getComputedStyle(grid);
     const columns = style.gridTemplateColumns.split(" ").length;
-    if (grid.matches(".ratio-cards, .band-cards, .daily-grid, .daily-arranged, .topic-cards") || board.classList.contains("drag-active") || columns < 2 || cards.length <= columns || !cards.every(card => card.matches(".panel"))) return;
+    if (grid.matches(".watch-primary, .sector-grid, .ratio-cards, .band-cards, .daily-grid, .daily-arranged, .topic-cards") || board.classList.contains("drag-active") || columns < 2 || cards.length <= columns || !cards.every(card => card.matches(".panel"))) return;
     const gap = parseFloat(style.rowGap);
     grid.classList.add("measuring");
     const heights = cards.map(card => Math.ceil(card.getBoundingClientRect().height));
@@ -18,8 +24,7 @@ function packGrid(grid) {
     const bottoms = Array(columns).fill(0);
     const last = Array(columns);
     const positions = cards.map((card, i) => {
-        // The two large Watch charts share a date axis and stay in their chosen column.
-        const col = grid.classList.contains("watch-primary") ? i % columns : bottoms.indexOf(Math.min(...bottoms));
+        const col = bottoms.indexOf(Math.min(...bottoms));
         const top = bottoms[col];
         const position = {col, top, bottom: top + heights[i]};
         bottoms[col] = position.bottom + gap;
@@ -70,18 +75,38 @@ if (board && csrf) {
     function cards() {
         return [...board.querySelectorAll("[data-card]")];
     }
-    function save(order) {
+    function save(order, rows) {
         notice.textContent = "저장 중";
         const params = new URLSearchParams({csrf, tab: document.body.dataset.tab});
+        if (rows) params.set("rows", rows);
         order.forEach(key => params.append("card", key));
         const url = document.body.dataset.example === "1" ? "/layout?mode=example" : "/layout";
         saving = saving.then(async () => {
             const result = await fetch(url, {method: "POST", body: params});
             if (!result.ok) throw Error(String(result.status));
-            notice.textContent = "배치 저장됨";
+            const {publication} = await result.json();
+            try { localStorage.setItem(layoutKey, crypto.randomUUID()); } catch { /* Storage can be disabled. */ }
+            notice.textContent = ["배치 저장됨", publication].filter(Boolean).join(" · ");
+            return true;
         }).catch(() => { notice.textContent = "배치 저장 실패. 새로고침해 저장된 배치를 확인하세요."; });
         return saving;
     }
+    board.addEventListener("click", event => {
+        const button = event.target.closest("[data-step]");
+        if (!button) return;
+        const row = button.closest("tr");
+        const step = Number(button.dataset.step);
+        const target = step < 0 ? row.previousElementSibling : row.nextElementSibling;
+        if (!target) return;
+        const body = row.parentElement;
+        body.insertBefore(row, step < 0 ? target : target.nextElementSibling);
+        for (const item of body.rows) {
+            const market = item.querySelector(".market")?.textContent;
+            item.classList.toggle("group-start", Boolean(market && market !== item.previousElementSibling?.querySelector(".market")?.textContent));
+        }
+        button.focus();
+        save([...body.rows].map(item => item.dataset.series), button.closest("[data-row-panel]").dataset.rowPanel);
+    });
     function move(card, target) {
         if (!card || !target || target === card) return;
         const ordered = cards();
@@ -172,7 +197,6 @@ if (board && csrf) {
         move(card, list[list.indexOf(card) + step]);
     });
     document.querySelector("[data-reset-layout]")?.addEventListener("click", async () => {
-        await save([]);
-        if (notice.textContent === "배치 저장됨") location.reload();
+        if (await save([]) && !notice.textContent.includes("게시 실패")) location.reload();
     });
 }

@@ -7,13 +7,14 @@ def tone(amount):
     return "change up" if amount > 0 else "change down" if amount < 0 else "change"
 
 
-def waterfall(ranked, market, market_amount=None):
+def waterfall(ranked, market, market_amount=None, *, investor="foreign"):
+    column = list(INVESTORS).index(investor)
     from .dashboard import _text, formatted
     totals, running = [], 0
     for name, values in ranked:
-        if values[0] is None:
+        if values[column] is None:
             continue
-        amount = values[0]["value"] / WON_PER_EOK
+        amount = values[column]["value"] / WON_PER_EOK
         totals.append((name, running, running + amount, amount))
         running += amount
     if not totals:
@@ -48,7 +49,7 @@ def waterfall(ranked, market, market_amount=None):
                      f'd="M{left} {level:.2f}H{right+5}"/><text x="{right+10}" y="{level-3:.2f}">전체 합계</text>'
                      f'<text x="{right+10}" y="{level+12:.2f}">{total}</text>')
     return (f'<svg class="sector-waterfall" viewBox="0 0 680 279" role="img" '
-            f'aria-label="{_text(market)} 업종별 외국인 순매수 워터폴 · 전체 합계 {total}">{"".join(items)}</svg>')
+            f'aria-label="{_text(market)} 업종별 {INVESTORS[investor]} 순매수 워터폴 · 전체 합계 {total}">{"".join(items)}</svg>')
 
 
 
@@ -108,13 +109,16 @@ def flow_page(watch):
     chart_panel = _panel(title, chart + "".join(notes), "연초 이후 · 억원", "card-81ffa66edde6")
 
     industry_columns = (("업종", ""), *((name, "number") for name in INVESTORS.values()))
-    sector_panels, waterfall_panels = [], []
+    sector_panels, waterfall_panels = [], {key: [] for key in INVESTORS}
     for scope, market in MARKET_LABELS.items():
         title = f"{market} 업종별 순매수"
         entries = [(n, v) for n, v in watch.get("industries", {}).get(market, []) if n in SECTORS[scope].values()]
         dates = sorted({p["day"] for _, values in entries for p in values if p})
         if not dates:
             sector_panels.append(_panel(title, empty("확인된 업종별 순매수대금이 없습니다."), "억원"))
+            for key, label in INVESTORS.items():
+                waterfall_panels[key].append(_panel(f"{market} 업종별 {label} 순매수 워터폴",
+                                                     empty("업종별 순매수대금 미확보"), "억원"))
             continue
         # Use the same market snapshot for the ranking, including old saved dashboards.
         latest = dates[-1]
@@ -133,12 +137,13 @@ def flow_page(watch):
             rows.append(f'<tr><th scope="row"><span tabindex="0" class="sector-trigger" '
                         f'data-sector-tip="{_text(tip)}" aria-label="{_text(name + " · " + tip)}">'
                         f'{_text(name)}</span></th>{"".join(cells)}</tr>')
-        market_total = next((p["value"] for investor, current, _, _, base in watch.get("markets", {}).get(market, [])
-                             if investor == INVESTORS["foreign"] for p in (current, base)
-                             if p and p["day"] == latest and p["unit"] == "KRW"), None)
-        bridge = waterfall(ranked, market, market_total)
-        if bridge:
-            waterfall_panels.append(_panel(f"{market} 업종별 외국인 순매수 워터폴", bridge, f"{latest} · 억원"))
+        for key, label in INVESTORS.items():
+            market_total = next((p["value"] for investor, current, _, _, base in watch.get("markets", {}).get(market, [])
+                                 if investor == label for p in (current, base)
+                                 if p and p["day"] == latest and p["unit"] == "KRW"), None)
+            bridge = waterfall(ranked, market, market_total, investor=key)
+            waterfall_panels[key].append(_panel(f"{market} 업종별 {label} 순매수 워터폴",
+                                                 bridge or empty("업종별 순매수대금 미확보"), f"{latest} · 억원"))
         source_notes = ""
         if not is_output():
             links = dict.fromkeys((p["label"], p["url"]) for _, values in ranked for p in values if p)
@@ -173,4 +178,4 @@ def flow_page(watch):
     return (panel_grid("flows-grid", [market_panel, chart_panel, contract_panel])
             + panel_grid("flows-grid ownership-grid", ownership_panels(watch, ytd=True))
             + panel_grid("flows-grid sector-grid", sector_panels)
-            + panel_grid("flows-grid sector-grid", waterfall_panels))
+            + "".join(panel_grid("flows-grid sector-grid", pair) for pair in waterfall_panels.values()))

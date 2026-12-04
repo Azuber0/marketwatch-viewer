@@ -21,7 +21,7 @@ SERIES_STYLE = {
     "삼성전자+SK하이닉스": "series-hynix",
 }
 PRICE_AXES = {"삼성전자": ("좌축", "원"), "SK하이닉스": ("우측 첫 축", "원"), "마이크론": ("우측 바깥 축", "USD")}
-PRICE_PLOT_RIGHT = 691  # 분기 영업이익과 공유하는 3년 시간축
+PRICE_PLOT_RIGHT = 750  # 분기 영업이익과 공유하는 3년 시간축
 
 
 def empty(message):
@@ -57,7 +57,7 @@ def plot(series, title, missing, unit, *, dual_price=False, axis_units=None, bar
     days = sorted({day for values in usable.values() for day, _ in values})
     first, last = map(date.fromisoformat, domain or (days[0], days[-1]))
     axes_units = PRICE_AXES if dual_price else axis_units or {}
-    left, top, bottom = 54, 20, 145
+    left, top, bottom = 54, 25, 145
     if right is None:
         right = PRICE_PLOT_RIGHT if dual_price else 691 if axis_units else 741
     band = band_anchors is not None
@@ -92,7 +92,7 @@ def plot(series, title, missing, unit, *, dual_price=False, axis_units=None, bar
         x, anchor = (right + 7, "start") if right_axis else (left - 5, "end")
         style = f'axis-price {SERIES_STYLE[name]}' if mode and not dual_price else ""
         if mode:
-            content.append(f'<text class="{style}" data-axis="{_text(name)}" x="{x}" y="9" '
+            content.append(f'<text class="{style}" data-axis="{_text(name)}" x="{x}" y="14" '
                            f'text-anchor="{anchor}">{_text(mode[1])}</text>')
         if band and not mode:
             axis_unit = "만원" if unit == "원" else unit
@@ -284,11 +284,11 @@ def band_chart(watch, company, metric, label):
 def company_band_panel(watch, company, family):
     blocks = []
     default, alternative = ((("per_forward", "12M 선행 PER"), ("per", "최근 4분기 PER"))
-                            if family == "PER" else (("pbr", "최근 실적 PBR"), ("pbr_forward", "12M 선행 PBR")))
+                            if family == "PER" else (("pbr_forward", "12M 선행 PBR"), ("pbr", "Trailing PBR")))
     plot_a, missing_a = band_chart(watch, company, *default)
     plot_b, missing_b = band_chart(watch, company, *alternative)
     first, second = default[1], alternative[1]
-    if not plot_a and plot_b:
+    if company == "마이크론" and not plot_a and plot_b:
         first, second, plot_a, plot_b, missing_b = second, first, plot_b, "", missing_a
     blocks.append(f'<h3>{first}</h3>' + (plot_a or empty(missing_a)))
     if plot_b:
@@ -368,7 +368,6 @@ def company_numbers(company_data):
                                         for data in company_data] for key, name in INVESTORS.items()},
         "대차잔고 (만 주)": [point_cell(data.get("loan"), factor=10_000) if code != "MU" else "—"
                         for code, data in zip(COMPANIES, company_data, strict=True)],
-        "공매도 거래대금 비중 (%)": [point_cell(data.get("short")) for data in company_data],
         "적용 주식 수 (주)": [point_cell(data.get("shares"), digits=0) for data in company_data],
     }
     for key, name in (("per", "후행 PER"), ("pbr", "후행 PBR"), ("per_forward", "12M 선행 PER"),
@@ -390,10 +389,15 @@ def company_numbers(company_data):
                                 f'÷ {shares["value"]:,.0f}주 ({_text(shares["day"])})<br>= ')
                 elif blend:
                     fraction = blend[4:] + "<br>= "
+                origin = ""
+                if basis.get("url") and not is_output():
+                    origin = (f'<br>{_text(basis.get("basis", ""))} · '
+                              f'<a href="{_text(basis["url"])}" target="_blank" rel="noreferrer">'
+                              f'{_text(basis.get("label") or "원문")}</a> · 관측 {_text(basis["day"])}')
                 values.append(f'{point_cell({**basis, "value": value})}'
                               f'<small class="fact-meta">종가 {_text(data["quote_day"])} · 대상 {_text(basis["period_end"])}</small>'
                               f'<details><summary>계산 근거</summary>{fraction}'
-                              f'{formatted(basis["denominator"])} {_text(measure)}</details>')
+                              f'{formatted(basis["denominator"])} {_text(measure)}{origin}</details>')
             else:
                 values.append(_badge("unavailable"))
         rows[name + " (배)"] = values
@@ -401,9 +405,9 @@ def company_numbers(company_data):
         f'<td class="number">{cell}</td>' for cell in values) + '</tr>' for name, values in rows.items())
     guide = """<details class="valuation-guide"><summary>순이익·장부가치와 12개월 계산 기준</summary><ul>
 <li>12M 선행 PER은 보통주 종가 ÷ 익월부터 12개월간의 예상 주당 지배주주 순이익(Earnings)입니다. 연간 전망을 각 회계연도에 속하는 월수로 가중합니다.</li>
-<li>12M 선행 PBR은 보통주 종가 ÷ 12개월 뒤 월말 예상 주당 장부가치(Book Value)입니다. 전망이 공표되면 양쪽 결산기 자본총액을 보간해 주식 수로 나눕니다. 다음 거래일부터 새 전망이 나올 때까지 그 BPS로 매일의 종가를 나눕니다. 해당 전망의 대상월이 지나면 다음 관측까지 비웁니다. 차트에 마우스를 올리면 BPS 관측일을 볼 수 있습니다.</li>
+<li>12M 선행 PBR은 보통주 종가 ÷ 12개월 뒤 월말 예상 주당 장부가치(Book Value)입니다. 전망이 공표되면 양쪽 결산기 자본총액을 보간해 주식 수로 나눕니다. 다음 거래일부터 새 전망이 나올 때까지 그 BPS로 매일의 종가를 나눕니다. 대상월이 지나면 같은 관측일의 두 연간 자본 전망이 새 12개월 시점을 포함할 때만 다시 가중합니다. 관측일은 유지합니다. 차트에 마우스를 올리면 BPS 관측일을 볼 수 있습니다.</li>
 <li>Trailing PBR은 최근 공시된 분기말의 실제 주당 지배주주 자본을 씁니다. 후행 PER은 최근 연속 4개 분기의 실제 순이익 합계 기준입니다.</li>
-<li>국내 종목은 지배주주 총액을 보통주와 우선주 발행수 합계로 나눕니다. 마이크론은 USD 순이익과 자본 총액을 자기주식을 뺀 보통주 유통주식 수로 나눕니다. 마이크론 8월 결산의 순이익 전망에는 MarketScreener 보관본과 하나증권에 실린 Bloomberg 컨센서스를 사용하며, 조정 순이익 출처를 쓴 관측값은 계산 근거에 비GAAP로 표시합니다.</li>
+<li>국내 종목은 지배주주 총액을 보통주와 우선주 발행수 합계로 나눕니다. 마이크론은 USD 순이익과 자본 총액을 자기주식을 뺀 보통주 유통주식 수로 나눕니다. 마이크론 8월 결산의 순이익 전망에는 해외 FactSet·MarketScreener 관측값과, 보조 자료로 하나증권에 실린 Bloomberg 컨센서스를 사용하며, 조정 순이익 출처를 쓴 관측값은 계산 근거에 비GAAP로 표시합니다.</li>
 <li>과거 종가는 해당 거래일 전날까지 공시·관측된 자료와 짝지었습니다. 두 회계연도 전망 중 하나가 없으면 선행값은 비워 둡니다.</li></ul></details>"""
     return _panel("수급·밸류에이션", _table(COMPARE, cells, "수급·밸류에이션") + guide, "각 값에 기준일 표시", wide=True)
 
@@ -539,7 +543,7 @@ def watch_page(cards, watch, example, investor, layout=()):
                      f"{year}년 영업이익 전망의 날짜별 기록이 없습니다.", "조원", domain=ytd,
                      axis_units={"마이크론": ("우축", "십억 USD")})
         old_key = "card-" + blake2s(f"{year}년 연간 영업이익 추정 이력".encode(), digest_size=6).hexdigest()
-        consensus.append(_panel(title, chart + f'<small class="fact-meta source-only">국내 FnGuide · {links} · 마이크론 Stock Analysis / MarketScreener</small>',
+        consensus.append(_panel(title, chart + f'<small class="fact-meta source-only">국내 FnGuide · {links} · 마이크론 FactSet / Stock Analysis / MarketScreener</small>',
                                  "추정 기준일 · 국내 12월 결산(조원) · 마이크론 FY(십억 USD)", old_key))
     valuation_day = watch.get("valuation_day", "")
     last_closes = watch.get("valuation_closes", {})
