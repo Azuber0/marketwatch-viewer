@@ -116,15 +116,22 @@ def flow_page(watch):
 
     industry_columns = (("업종", ""), *((name, "number") for name in INVESTORS.values()))
     sector_panels, waterfall_panels = [], {key: [] for key in INVESTORS}
+
+    def add_waterfall(market, investor, chart, note):
+        market_index = tuple(MARKET_LABELS.values()).index(market)
+        position = market_index * len(INVESTORS) + tuple(INVESTORS).index(investor) + 1
+        title = f"{market} 업종별 {INVESTORS[investor]} 순매수 워터폴"
+        waterfall_panels[investor].append(_panel(title, chart or empty("업종별 순매수대금 미확보"), note,
+                                                 market=market, compact_order=position))
+
     for scope, market in MARKET_LABELS.items():
         title = f"{market} 업종별 순매수"
         entries = [(n, v) for n, v in watch.get("industries", {}).get(market, []) if n in SECTORS[scope].values()]
         dates = sorted({p["day"] for _, values in entries for p in values if p})
         if not dates:
             sector_panels.append(_panel(title, empty("확인된 업종별 순매수대금이 없습니다."), "억원", market=market))
-            for key, label in INVESTORS.items():
-                waterfall_panels[key].append(_panel(f"{market} 업종별 {label} 순매수 워터폴",
-                                                     empty("업종별 순매수대금 미확보"), "억원", market=market))
+            for key in INVESTORS:
+                add_waterfall(market, key, "", "억원")
             continue
         # Use the same market snapshot for the ranking, including old saved dashboards.
         latest = dates[-1]
@@ -148,8 +155,7 @@ def flow_page(watch):
                                  if investor == label for p in (current, base)
                                  if p and p["day"] == latest and p["unit"] == "KRW"), None)
             bridge = waterfall(ranked, market, market_total, investor=key)
-            waterfall_panels[key].append(_panel(f"{market} 업종별 {label} 순매수 워터폴",
-                                                 bridge or empty("업종별 순매수대금 미확보"), f"{latest} · 억원", market=market))
+            add_waterfall(market, key, bridge, f"{latest} · 억원")
         source_notes = ""
         if not is_output():
             links = dict.fromkeys((p["label"], p["url"]) for _, values in ranked for p in values if p)
@@ -195,4 +201,5 @@ def flow_page(watch):
             + panel_grid("flows-grid", [chart_panel, contract_panel])
             + panel_grid("flows-grid ownership-grid", ownership_panels(watch, ytd=True))
             + panel_grid("flows-grid sector-grid", sector_panels)
-            + "".join(panel_grid("flows-grid sector-grid", pair) for pair in waterfall_panels.values()))
+            + '<div class="flow-waterfalls">'
+            + "".join(panel_grid("flows-grid sector-grid", pair) for pair in waterfall_panels.values()) + "</div>")

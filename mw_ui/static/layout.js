@@ -150,6 +150,7 @@ if (board && csrf) {
         const grid = getComputedStyle(card.parentElement);
         const columns = grid.display === "grid" && grid.gridTemplateColumns.split(" ").length > 1;
         const before = columns ? x < rect.left + rect.width / 2 : y < rect.top + rect.height / 2;
+        drag.preview.style.order = getComputedStyle(card).order;
         const next = before ? card : card.nextElementSibling;
         if (drag.preview !== next) card.parentElement.insertBefore(drag.preview, next);
         return true;

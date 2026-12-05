@@ -331,9 +331,11 @@ def _table(headings, rows, panel):
     return f'<div class="table-wrap"><table aria-label="{_text(panel)}"><thead><tr>{columns}</tr></thead><tbody>{rows}</tbody></table></div>'
 
 
-def _panel(title, content, note="", panel_id="", *, wide=False, market=""):
+def _panel(title, content, note="", panel_id="", *, wide=False, market="", compact_order=None):
     key = panel_id or "card-" + blake2s(title.encode(), digest_size=6).hexdigest()
     ident = f' id="{_text(key)}" data-card="{_text(key)}"'
+    if compact_order is not None:
+        ident += f' data-compact-order="{int(compact_order)}"'
     if wide:
         ident += ' data-wide="true"'
     if market:

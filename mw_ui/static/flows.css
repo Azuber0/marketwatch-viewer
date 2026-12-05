@@ -7,7 +7,7 @@ body[data-tab="flows"] :is(.flows-grid, .arranged-grid) {
   align-items: stretch;
 }
 
-body[data-tab="flows"] .flows-grid + .flows-grid { margin-top: 12px; }
+body[data-tab="flows"] .flows-grid + .flows-grid, .flow-waterfalls { margin-top: 12px; }
 
 body[data-tab="flows"] .panel {
   padding: 9px 11px 10px;
@@ -42,6 +42,18 @@ body[data-tab="flows"] .empty {
   body[data-tab="flows"] :is(.flows-grid, .arranged-grid) {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+
+@media screen and (max-width: 860px) {
+  .flow-waterfalls { display: grid; gap: 12px; }
+  .flow-waterfalls > .sector-grid { display: contents; }
+  .flow-waterfalls, .flows-arranged { reading-flow: grid-order; }
+  [data-compact-order="1"] { order: 1; }
+  [data-compact-order="2"] { order: 2; }
+  [data-compact-order="3"] { order: 3; }
+  [data-compact-order="4"] { order: 4; }
+  [data-compact-order="5"] { order: 5; }
+  [data-compact-order="6"] { order: 6; }
 }
 
 .sector-trigger {cursor:help; text-decoration:underline dotted #9da5af; text-underline-offset:3px}

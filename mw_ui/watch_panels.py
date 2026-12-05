@@ -547,7 +547,6 @@ def watch_page(cards, watch, example, investor, layout=()):
         _panel(title, plot({k: v for k, v in series.get(key, {}).items() if k != "마이크론"}, title, reason, note.split(" · ")[0], domain=ytd),
                note.split(" · ")[0] if is_output() else note)
         for key, title, note, reason in (
-            ("loan_shares", "대차잔고 추이", "만 주 · 예탁결제원", "일별 대차잔고 주수 자료가 없습니다."),
             ("loan_reference", "대차잔고비중", "% · FnGuide 주간 참고", "주간 대차잔고비중 자료가 없습니다."),
             ("short_reference", "차입공매도비중", "% · FnGuide 주간 참고", "주간 차입공매도비중 자료가 없습니다."),
         )
