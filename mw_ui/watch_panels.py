@@ -544,10 +544,12 @@ def watch_page(cards, watch, example, investor, layout=()):
     quantities = _panel("종목별 순매매 대금", f'<div data-investor-module><nav class="watch-filters" '
                         f'aria-label="투자자">{"".join(nav)}</nav>{"".join(charts)}</div>', "억원")
     references = [
-        _panel(title, plot({k: v for k, v in series.get(key, {}).items() if k != "마이크론"}, title, reason, note.split(" · ")[0], domain=ytd),
-               note.split(" · ")[0] if is_output() else note)
+        _panel(title, plot({k: v for k, v in series.get(key, {}).items() if k != "마이크론"}, title, reason, "%", domain=ytd,
+                           max_gap_days=10 if key == "daily_loan_ratio" else None),
+               ("% · 일별" if key == "daily_loan_ratio" else "%") if is_output() else note)
         for key, title, note, reason in (
-            ("loan_reference", "대차잔고비중", "% · FnGuide 주간 참고", "주간 대차잔고비중 자료가 없습니다."),
+            ("daily_loan_ratio", "대차잔고비중", "% · 예탁결제원 일별 잔고 ÷ 같은 날 KRX 보통주 상장주식 수 × 100",
+             "같은 거래일의 대차잔고 주수와 보통주 상장주식 수가 필요합니다."),
             ("short_reference", "차입공매도비중", "% · FnGuide 주간 참고", "주간 차입공매도비중 자료가 없습니다."),
         )
     ]
