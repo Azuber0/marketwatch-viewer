@@ -35,7 +35,8 @@ def month_body(month, events, as_of, paper):
         links = original("발표 자료", e["result"]) if e.get("result") else ""
         if e["url"] != e.get("result"):
             links = original("공식 일정", e["url"]) + links
-        agenda.append(f'<li><div><b>{escape(day)}</b><small>{escape(timing)}</small></div>'
+        dates = f' data-start="{escape(e["start"])}" data-end="{escape(e["end"])}" tabindex="-1"' if not paper else ""
+        agenda.append(f'<li{dates}><div><b>{escape(day)}</b><small>{escape(timing)}</small></div>'
                       f'<div><strong>{escape(e["company"])}</strong> {escape(e["title"])}</div><div>{links}</div></li>')
     grid = ""
     if not paper:
@@ -48,8 +49,14 @@ def month_body(month, events, as_of, paper):
             names = dict.fromkeys(e["company"] for e in rows if e["start"] <= stamp <= e["end"])
             tags = "".join(f'<small>{escape(name)}</small>' for name in names)
             current = ' aria-current="date"' if stamp == as_of else ''
-            cells.append(f'<div class="ir-day"{current}><time datetime="{stamp}">{d.day}</time>{tags}</div>')
-        grid = '<div class="ir-grid" aria-hidden="true">' + "".join(cells) + '</div>'
+            content = f'<time datetime="{stamp}">{d.day}</time>{tags}'
+            if names:
+                label = f'{d.month}월 {d.day}일 {", ".join(names)} 일정 보기'
+                cells.append(f'<button type="button" class="ir-day" data-ir-day="{stamp}"{current} '
+                             f'aria-label="{escape(label, quote=True)}">{content}</button>')
+            else:
+                cells.append(f'<div class="ir-day"{current}>{content}</div>')
+        grid = '<div class="ir-grid" role="group" aria-label="월간 달력">' + "".join(cells) + '</div>'
     heading = f'{month.year}년 {month.month}월'
     listing = ('<ol class="ir-agenda">' + "".join(agenda) + '</ol>') if agenda else '<p class="ir-empty">이 달에 확인된 반도체 IR 일정이 없습니다.</p>'
     hidden = "" if key == as_of[:7] else " hidden"

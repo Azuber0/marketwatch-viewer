@@ -40,4 +40,4 @@ try:
 except (OSError, ValueError, EOFError, KeyError, TypeError, zlib.error):
     st.error("웹 열람 데이터를 읽을 수 없습니다. Daily에서 다시 내보낸 viewer_data.json.gz를 app.py 옆에 놓아 주세요.")
 
-# Viewer revision bbc376d5dc5feeaadf056a664e27b92c3441cc26ebaa345a30af850c8f3cf2d1
+# Viewer revision f8788e47fe4feab828152d51ae5b0045964fde55466ce4d96dd5bccc80fe465f

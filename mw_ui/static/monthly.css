@@ -9,6 +9,13 @@
 .ir-weekday {padding:5px 8px; background:#eef3f6; text-align:center; font-size:12px}
 .ir-day,.ir-out {min-height:53px; padding:5px 8px; box-sizing:border-box}
 .ir-out {background:#f6f8fa}
+button.ir-day {
+  appearance:none; display:flex; flex-direction:column; align-items:flex-start;
+  background:white; color:inherit; font:inherit; text-align:left; cursor:pointer;
+  border:0; border-right:1px solid #d7dfe5; border-bottom:1px solid #d7dfe5;
+}
+button.ir-day:is(:hover,:focus-visible), .ir-agenda li.ir-match {background:#eef4f8}
+button.ir-day:focus-visible {outline:2px solid #264a68; outline-offset:-2px}
 .ir-day time {display:block; font-size:12px}
 .ir-day[aria-current] time {font-weight:800; text-decoration:underline}
 .ir-day small {display:block; width:fit-content; margin:2px 0; padding:0 4px; color:#264a68; background:#e5eff7; border-radius:3px; font-size:11px}
@@ -17,5 +24,16 @@
 .ir-agenda small {display:block; color:#526371}
 .ir-agenda a {display:inline-block; margin-left:9px; text-decoration:underline}
 .ir-empty {padding:14px 0; color:#556672}
-@media(max-width:600px) {.ir-grid {display:none}.ir-agenda li {grid-template-columns:80px 1fr;gap:4px 8px}.ir-agenda li>div:last-child {grid-column:2}.ir-agenda a {margin:0 8px 0 0}.ir-calendar h2 {font-size:17px}.ir-controls {top:9px;right:7px}.ir-controls :is(button,select) {padding:4px}}
+@media (max-width:600px) {
+  .ir-calendar {padding:10px}
+  .ir-calendar h2 {font-size:17px; margin:0 0 12px; line-height:32px}
+  .ir-controls {top:10px; right:10px}
+  .ir-controls :is(button,select) {min-height:32px; padding:3px 5px}
+  .ir-weekday {padding:4px 0}
+  .ir-day, .ir-out {min-width:0; min-height:46px; padding:3px 2px}
+  .ir-day small {max-width:100%; padding:0 2px; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; font-size:10px}
+  .ir-agenda li {grid-template-columns:80px minmax(0,1fr); gap:4px 8px; overflow-wrap:anywhere}
+  .ir-agenda li>div:last-child {grid-column:2}
+  .ir-agenda a {margin:0 8px 0 0}
+}
 @media print {.ir-controls {display:none}.ir-calendar {border:0;padding:0}.ir-agenda li {break-inside:avoid}}
