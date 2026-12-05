@@ -61,12 +61,14 @@ TABS = {
     "daily": "Daily Monitor",
     "flows": "국내 수급",
     "watch": "삼성전자·SK하이닉스",
+    "monthly": "Monthly",
 }
 BRAND_MARK = '<span class="market-symbol" aria-hidden="true"><i></i></span>'
 SUBTITLES = {
     "daily": "주요 시장의 현지 종가와 직전 거래일 대비 변화",
     "flows": "코스피·코스닥과 주요 업종의 투자자별 순매수",
     "watch": "종가·수급·실적·밸류에이션",
+    "monthly": "반도체 기업의 월간 실적 발표와 IR 일정",
 }
 
 MARKETS = (
@@ -453,6 +455,7 @@ def render_dashboard(model: dict, tab: str = "daily", example: bool = False, inv
 def _render(model, tab, example, investor, layout, token, embedded):
     from .watch_panels import watch_page
     from .flows import flow_page
+    from .monthly import monthly_page
     from .definitions import INVESTORS
 
     tab = tab if tab in TABS else "daily"
@@ -473,7 +476,9 @@ def _render(model, tab, example, investor, layout, token, embedded):
     example_note = '<p class="example-note">예시 데이터 · 가상 수치로 표시와 계산을 확인합니다.</p>' if example else ""
     watch = model.get("watch") or {}
     investor = investor if investor in INVESTORS else "foreign"
-    contents = {"daily": lambda: _daily({**cards, **model.get("daily_domestic_closes", {})}, model.get("news") or {}, example, model.get("memory_prices")),
+    day = model.get("as_of") or datetime.now(timezone(timedelta(hours=9))).date().isoformat()
+    contents = {"monthly": lambda: monthly_page(model.get("calendar_events", []), day, _VIEW.get().get("paper")),
+                "daily": lambda: _daily({**cards, **model.get("daily_domestic_closes", {})}, model.get("news") or {}, example, model.get("memory_prices")),
                 "flows": lambda: flow_page(watch), "watch": lambda: watch_page(cards, watch, example, investor, layout)}
     content = contents[tab]()
     panels = _VIEW.get()["panels"]
@@ -488,7 +493,6 @@ def _render(model, tab, example, investor, layout, token, embedded):
         markup.feed(content)
         markup.close()
         content = "".join(markup.parts)
-    day = model.get("as_of") or datetime.now(timezone(timedelta(hours=9))).date().isoformat()
     today = datetime.now(timezone(timedelta(hours=9))).date().isoformat()
     current_path = "/output" if output else "/"
     hidden_mode = '<input type="hidden" name="mode" value="example">' if example else ""
@@ -522,7 +526,7 @@ def _render(model, tab, example, investor, layout, token, embedded):
     else:
         tools += '<button type="button" data-print>인쇄</button>'
         if not example:
-            tools += f'<a href="/report.pdf?date={day}">세 탭 PDF 저장</a>'
+            tools += f'<a href="/report.pdf?date={day}">전체 탭 PDF 저장</a>'
     if embedded:
         navigation = ""
         controls = f'<div class="report-date"><time datetime="{_text(day)}">{_text(day)}</time> {history}</div>'
@@ -552,6 +556,7 @@ def _render(model, tab, example, investor, layout, token, embedded):
   <link rel="stylesheet" href="/static/flows.css">
   <script src="/static/watch.js" defer></script>
   <script src="/static/layout.js" defer></script>
+  {'<link rel="stylesheet" href="/static/monthly.css"><script src="/static/monthly.js" defer></script>' if tab == "monthly" else ''}
   {desk_assets}
 </head>
 <body class="{'output-page' if output else 'edit-page'}" data-tab="{tab}" data-csrf="{_text(token) if not output else ''}" data-example="{int(example)}" data-embedded="{int(embedded)}">

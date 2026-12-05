@@ -181,7 +181,18 @@ def flow_page(watch):
                            plot({"코스피200 선물": contracts}, "코스피200 선물 순매수 계약수", "", "계약",
                                 domain=watch.get("ytd")) + reference + '</details>')
     contract_panel = _panel(title, chart + notes + contract_detail, sub, "card-279750c1e0eb", market=key)
-    return (panel_grid("flows-grid", [market_panel, chart_panel, contract_panel])
+    title = "코스피 외국인 현물 순매수 구성"
+    split_rows = []
+    for day, total, pair, other in watch.get("kospi_foreign_split", []):
+        cells = "".join(f'<td class="number {tone(v)}">{formatted(v / WON_PER_EOK, 1, signed=True)}</td>'
+                        if v is not None else '<td class="number" title="두 종목의 같은 날 확정치 필요">—</td>'
+                        for v in (total, pair, other))
+        split_rows.append(f'<tr><th scope="row">{_text(day)}</th>{cells}</tr>')
+    headings = (("거래일", ""), ("코스피 전체", "number"), ("삼성전자+SK하이닉스", "number"), ("두 종목 제외", "number"))
+    body = _table(headings, "".join(split_rows), title) if split_rows else empty("기준일 이전 확정 현물 수급이 없습니다.")
+    split_panel = _panel(title, body, "최근 5거래일 · 억원", "kospi-foreign-split", market="코스피")
+    return (panel_grid("flows-grid", [market_panel, split_panel])
+            + panel_grid("flows-grid", [chart_panel, contract_panel])
             + panel_grid("flows-grid ownership-grid", ownership_panels(watch, ytd=True))
             + panel_grid("flows-grid sector-grid", sector_panels)
             + "".join(panel_grid("flows-grid sector-grid", pair) for pair in waterfall_panels.values()))
