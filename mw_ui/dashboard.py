@@ -249,15 +249,17 @@ def _change(card):
     return f'<span class="change {sign}">{formatted(value, signed=True)}{gap}{_text(unit)}</span>'
 
 
-def _value(card):
+def _value_cells(card, separate_unit):
     value = card.get("value")
-    if value is None:
-        return '<span class="muted">—</span>'
-    unit = (card.get("unit") or "").replace("troy oz", "oz")
-    gap = "" if unit == "%" else " "
     kind = card.get("price_kind", "")
     digits = 3 if kind == "bond_yield" or kind.startswith("memory_") else 2
-    return f'{formatted(value,digits)}<span class="unit">{gap}{_text(unit)}</span>'
+    number = formatted(value, digits) if value is not None else '<span class="muted">—</span>'
+    unit = _text((card.get("unit") or "").replace("troy oz", "oz")) if value is not None else ""
+    if separate_unit:
+        return f'<td class="number macro-amount">{number}</td><td class="unit macro-unit">{unit}</td>'
+    gap = "" if unit == "%" else " "
+    suffix = f'<span class="unit">{gap}{unit}</span>' if unit else ""
+    return f'<td class="number">{number}{suffix}</td>'
 
 
 def _detail(card):
@@ -275,7 +277,8 @@ def _detail(card):
     return " · ".join(_text(part) for part in text_parts if part)
 
 
-def _row(cards, series, label, *, market=None, symbol=None, group_start=False, chart_url=None, row_controls=""):
+def _row(cards, series, label, *, market=None, symbol=None, group_start=False, chart_url=None, row_controls="",
+         separate_unit=False):
     card = _card(cards, series)
     state = card.get("status") or ("unavailable" if series in EXPERIMENT else "planned")
     date = card.get("trade_date")
@@ -319,16 +322,19 @@ def _row(cards, series, label, *, market=None, symbol=None, group_start=False, c
         f'<tr data-series="{_text(series.lower())}" class="{" ".join(classes)}"{detail_attr}>{market_cell}'
         f'<th scope="row">{row_controls}{label_markup}{qualifier}</th>'
         f'<td class="date">{_text(date) if date else "—"}{clock}{baseline}</td>'
-        f'<td class="number">{_value(card)}</td><td class="number">{_change(card)}</td>'
+        f'{_value_cells(card, separate_unit)}<td class="number">{_change(card)}</td>'
         f'{source_cell}</tr>'
     )
 
 
 def _table(headings, rows, panel):
-    if is_output():
-        headings = [(name, css) for name, css in headings if name != "출처 / 상태"]
-    columns = "".join(f'<th scope="col" class="{css}">{_text(text)}</th>' for text, css in headings)
-    return f'<div class="table-wrap"><table aria-label="{_text(panel)}"><thead><tr>{columns}</tr></thead><tbody>{rows}</tbody></table></div>'
+    columns = []
+    for text, css, *span in headings:
+        if is_output() and text == "출처 / 상태":
+            continue
+        header = f'colspan="{span[0]}"' if span else 'scope="col"'
+        columns.append(f'<th {header} class="{css}">{_text(text)}</th>')
+    return f'<div class="table-wrap"><table aria-label="{_text(panel)}"><thead><tr>{"".join(columns)}</tr></thead><tbody>{rows}</tbody></table></div>'
 
 
 def _panel(title, content, note="", panel_id="", *, wide=False, market="", compact_order=None):
@@ -410,7 +416,8 @@ def _daily(cards, news, example, memory_prices=None):
                 controls = (f'<button type="button" class="row-handle" data-row-panel="{panel}" '
                             f'aria-label="{_text(label)} 행 이동" title="끌거나 위아래 방향키로 행 이동">⠿</button>')
             result.append(_row(cards, series, label, symbol=symbol, chart_url=url, row_controls=controls,
-                               market=market, group_start=bool(market and market != previous_market)))
+                               separate_unit=panel == "macro", market=market,
+                               group_start=bool(market and market != previous_market)))
             previous_market = market
         return "".join(result)
 
@@ -424,7 +431,7 @@ def _daily(cards, news, example, memory_prices=None):
             "symbol": f'{("NYSE" if symbol == "ORCL" else CHART_EXCHANGES[market])}:{symbol}'}))
         for market, group in EQUITIES for key, label, symbol in group])
     daily_columns = (("거래일", "date"), ("종가", "number"), ("1D", "number"), ("출처 / 상태", ""))
-    macro_columns = (("지표", ""), ("관측일", "date"), ("값", "number"), ("1D", "number"), ("출처 / 상태", ""))
+    macro_columns = (("지표", ""), ("관측일", "date"), ("값", "macro-value-heading", 2), ("1D", "number"), ("출처 / 상태", ""))
     market_panel = _panel(market_title, _table((("지수", ""),) + daily_columns, market_rows, market_title), "현지 종가", "major-indices")
     equity_panel = _panel(
         equity_title,
