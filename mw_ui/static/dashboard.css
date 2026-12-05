@@ -156,8 +156,8 @@ tbody .chart-row { cursor: pointer; }
 .last-good { display: block; color: #805513; font-size: 9px; margin-top: 2px; }
 .unit { font-size: 10px; }
 #macro-commodities .macro-value-heading { text-align: center; }
-#macro-commodities .macro-amount { padding-inline-end: 2px; }
-#macro-commodities .macro-unit { padding-inline-start: 2px; text-align: left; white-space: nowrap; }
+#macro-commodities .macro-amount { padding-inline-end: 0; }
+#macro-commodities .macro-unit { padding-inline-start: 0; text-align: left; white-space: nowrap; }
 .muted { color: #8094a4; }
 .change { font-weight: 750; }
 .change.up { color: var(--up); }

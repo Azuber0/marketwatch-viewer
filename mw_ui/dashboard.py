@@ -91,6 +91,12 @@ MACRO = (
     ("wti", "WTI"),
     ("brent", "브렌트유"),
 )
+MACRO_UNITS = {
+    "KRW/USD": ("", "원"),
+    "USD": ("$", ""),
+    "USD/oz": ("$", "/oz"),
+    "USD/bbl": ("$", "/bbl"),
+}
 MEMORY = (
     ("dram_ddr5_spot", "DDR5 칩 현물"),
 )
@@ -256,7 +262,11 @@ def _value_cells(card, separate_unit):
     number = formatted(value, digits) if value is not None else '<span class="muted">—</span>'
     unit = _text((card.get("unit") or "").replace("troy oz", "oz")) if value is not None else ""
     if separate_unit:
-        return f'<td class="number macro-amount">{number}</td><td class="unit macro-unit">{unit}</td>'
+        prefix, suffix = MACRO_UNITS.get(unit, ("", unit))
+        if prefix:
+            number = f"-{prefix}{number[1:]}" if number.startswith("-") else f"{prefix}{number}"
+        unit_class = "macro-unit" if unit == "%" else "macro-unit unit"
+        return f'<td class="number macro-amount">{number}</td><td class="{unit_class}">{suffix}</td>'
     gap = "" if unit == "%" else " "
     suffix = f'<span class="unit">{gap}{unit}</span>' if unit else ""
     return f'<td class="number">{number}{suffix}</td>'
