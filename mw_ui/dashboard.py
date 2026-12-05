@@ -61,7 +61,7 @@ TABS = {
     "daily": "Daily Monitor",
     "flows": "국내 수급",
     "watch": "삼성전자·SK하이닉스",
-    "monthly": "Monthly",
+    "monthly": "캘린더",
 }
 BRAND_MARK = '<span class="market-symbol" aria-hidden="true"><i></i></span>'
 SUBTITLES = {
