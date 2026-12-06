@@ -79,7 +79,11 @@ def flow_page(watch):
                               else (who, None, (None, 0), (None, 0), None)
                               for who, _, five, twenty, base in entries]
                      for market, entries in watch.get("markets", {}).items()}
-    for market, entries in confirmed.items():
+    stock_name = "코스피 개별주식선물"
+    stock = watch.get("stock_futures", {})
+    spot_tables = {name: rows for name, rows in confirmed.items() if name in MARKET_LABELS.values()}
+    stock_rows = stock.get("rows") or [(label, None, (None, 0), (None, 0), None) for label in INVESTORS.values()]
+    for market, entries in (*spot_tables.items(), (stock_name, stock_rows)):
         for investor, point, five, twenty, baseline in entries:
             market_rows.append(f'<tr data-desk-market="{_text(market)}"><th scope="row">{_text(market)} · {_text(investor)}</th>'
                                f'<td class="number">{cell(point)}</td>'
@@ -165,28 +169,20 @@ def flow_page(watch):
                 source_notes += " · 잠정"
         note = f'<p class="fact-meta">기준일 {_text(latest)} · 외국인 순매수 내림차순 · 업종에 마우스를 올리면 시총 상위 최대 5개 보통주{source_notes}</p>'
         sector_panels.append(_panel(title, note + _table(industry_columns, "".join(rows), title), "억원", market=market))
-    contracts, coverage, source = watch.get("futures_contracts", ([], "미확보", None))
-    reference = ""
-    if source and not is_output():
-        reference = (f'<small class="fact-meta">{_text(coverage)} · <a href="{_text(source["url"])}" '
-                     f'target="_blank" rel="noreferrer">{_text(source["label"])}</a></small>')
-    title = "외국인 코스피200 선물 누적 순매수대금"
-    key = "코스피200 선물"
-    days = data.get(key, ([], ""))[0]
+    title = "외국인 코스피 개별주식선물 누적 순매수대금"
+    days = stock.get("curve", [])
     sub = "YTD · 억원"
-    if not days:
-        days = watch.get("futures_period", watch.get("flow_common", {}).get(key, []))
-        if days:
-            sub = f"확보기간 {days[0][0]} ~ {days[-1][0]} · 억원"
-    chart = plot({key: days}, title, "연초 첫 거래일부터 이어지는 선물 순매수대금이 필요합니다.", "억원",
-                 domain=watch.get("ytd") if sub.startswith("YTD") else None)
-    notes = coverage_note(key)
-    contract_detail = ""
-    if contracts and not is_output():
-        contract_detail = ('<details><summary>코스피200 선물 계약수 참고</summary>' +
-                           plot({"코스피200 선물": contracts}, "코스피200 선물 순매수 계약수", "", "계약",
-                                domain=watch.get("ytd")) + reference + '</details>')
-    contract_panel = _panel(title, chart + notes + contract_detail, sub, "card-279750c1e0eb", market=key)
+    if days:
+        span = f"{days[0][0]} ~ {days[-1][0]}"
+        sub = ("YTD" if stock.get("ytd") else "확보 기간 누적") + f" · {span} · 억원"
+    chart = plot({stock_name: days}, title, "코스피 상장주식을 기초로 한 선물의 외국인 순매수대금 미확보.",
+                 "억원", domain=watch.get("ytd") if stock.get("ytd") else None)
+    definition = '<small class="fact-meta">거래일별 코스피 개별주식선물 전 월물 · 외국인·기타외국인 매수대금 − 매도대금</small>'
+    if not is_output():
+        definition += ('<small class="fact-meta"><a href="https://data.krx.co.kr/contents/MDC/DATA/datasale/'
+                       'index.cmd?prodType=FF&amp;prodSpecId=FF1003&amp;viewNm=dataProdDetail" target="_blank" '
+                       'rel="noreferrer">KRX FF1003</a> · 유가 주식선물 일별매매정보와 대조</small>')
+    contract_panel = _panel(title, chart + definition, sub, "card-279750c1e0eb", market=stock_name)
     title = "코스피 외국인 현물 순매수 구성"
     split_rows = []
     for day, total, pair, other in watch.get("kospi_foreign_split", []):
