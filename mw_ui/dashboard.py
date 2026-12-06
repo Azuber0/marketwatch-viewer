@@ -554,6 +554,15 @@ def _render(model, tab, example, investor, layout, token, embedded):
         controls = f'<div class="run-meta">{picker}<div class="view-links">{tools}</div></div>'
 
     board = f'<div id="card-board">{content}</div>'
+    history_panel = history_assets = ""
+    if token and not output and not embedded:
+        params = {"day": model["as_of"]} if model.get("as_of") else {}
+        history_url = _route("/collection-history", example, **params)
+        history_panel = (f'<details class="collection-history" data-history-url="{history_url}">'
+                         '<summary>수집 이력 · 미수집 사유</summary><div data-history-body></div>'
+                         '<p role="status" data-history-status></p></details>')
+        history_assets = ('<link rel="stylesheet" href="/static/collection-history.css">'
+                          '<script src="/static/collection-history.js" defer></script>')
     desk_assets = ""
     if screen:
         desk_assets = '<link rel="stylesheet" href="/static/viewer-report.css">'
@@ -576,7 +585,7 @@ def _render(model, tab, example, investor, layout, token, embedded):
   <script src="/static/watch.js" defer></script>
   <script src="/static/layout.js" defer></script>
   {'<link rel="stylesheet" href="/static/monthly.css"><script src="/static/monthly.js" defer></script>' if tab == "monthly" else ''}
-  {desk_assets}
+  {desk_assets}{history_assets}
 </head>
 <body class="{'output-page' if output else 'edit-page'}" data-tab="{tab}" data-csrf="{_text(token) if not output else ''}" data-example="{int(example)}" data-embedded="{int(embedded)}">
   {navigation}
@@ -587,6 +596,7 @@ def _render(model, tab, example, investor, layout, token, embedded):
     </header>
     {example_note}
     {"" if embedded else f'<div class="report-date">{_text(day)} {history}</div>'}
+    {history_panel}
     {board}
     <footer class="footer"><span>{"" if output else update}</span>{"" if output else version}</footer>
   </main>
