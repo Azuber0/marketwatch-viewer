@@ -419,8 +419,11 @@ def _news_sections(news, example):
 def _overnight_row(symbol, overnight):
     row = (overnight or {}).get(symbol, {})
     npay = row.get("provider") == "npay_overnight"
-    if overnight is None:
+    nasdaq = row.get("provider") == "nasdaq_summary"
+    if overnight is None or nasdaq:
         href, label = f"https://www.nasdaq.com/market-activity/stocks/{symbol.lower()}", "Nasdaq 종목 원문"
+        if nasdaq and row.get("value") is not None:
+            label = "Nasdaq Last Sale"
     elif npay:
         href, label = f"https://m.stock.naver.com/worldstock/stock/{symbol}.O/total", "Npay 증권"
     else:
@@ -444,7 +447,7 @@ def _overnight_row(symbol, overnight):
         elif delay:
             parts.append(f"{delay}분 지연")
         else:
-            parts.append("Npay 실시간 표기" if npay else "실시간 계약")
+            parts.append("Nasdaq 실시간 표기" if nasdaq else "Npay 실시간 표기" if npay else "실시간 계약")
     detail = ("외부 공개용 시세 권한 미확인" if overnight is None
               else row.get("detail", "이 기준일에 확인된 오버나이트 체결이 없습니다."))
     if not parts:
