@@ -167,7 +167,7 @@ PRICE_KINDS = {
     "settlement": "월물 정산가",
     "spot": "현물",
     "representative_futures": "대표 선물 시세",
-    "par_yield": "미 재무부 파수익률",
+    "par_yield": "고정만기 파수익률 · 미국 영업일 공시",
     "bond_yield": "국고채 최종호가수익률",
     "fx_reference": "환율 기준 관측값",
     "memory_spot": "현물 세션 평균",
@@ -218,6 +218,11 @@ def _badge(state):
 def _source(card, state):
     label = card.get("source_label")
     url = card.get("url") or ""
+    day = card.get("trade_date") or ""
+    if card.get("source_id") == "treasury_10y" and re.fullmatch(r"\d{4}-\d{2}-\d{2}", day):
+        month = day[:7].replace("-", "")
+        url = ("https://home.treasury.gov/resource-center/data-chart-center/interest-rates/TextView"
+               f"?type=daily_treasury_yield_curve&field_tdr_date_value_month={month}")
     try:
         parsed = urlsplit(url)
         public_url = parsed.scheme in ("http", "https") and bool(parsed.hostname) and not parsed.hostname.endswith(".invalid")
@@ -305,7 +310,8 @@ def _row(cards, series, label, *, market=None, symbol=None, group_start=False, c
     contract = card.get("contract_month")
     if contract:
         qualifier = f'<small class="qualifier">{_text(contract)} {_text(kind or "월물")}</small>'
-    elif (series in {"wti", "brent", "gold", "usdkrw"} or series in dict(MEMORY) or card.get("definition")) and kind:
+    elif (series in {"us10y", "kr10y", "kr3y", "wti", "brent", "gold", "usdkrw"}
+          or series in dict(MEMORY) or card.get("definition")) and kind:
         qualifier = f'<small class="qualifier">{_text(kind)}</small>'
     else:
         qualifier = ""
@@ -452,7 +458,7 @@ def _daily(cards, news, example, memory_prices=None):
     news_rows = _news_sections(news, example)
     news_panel = _panel("뉴스", f'<div class="news-list">{news_rows}</div>', "최근 3일 · 발표 시각 KST", "news")
     macro_panel = _panel(macro_title, _table(macro_columns, macro_rows, macro_title),
-                         "환율 차트는 시장환율 · 표는 고시환율", "macro-commodities")
+                         "금리 1D는 직전 공표 금리 대비 변화율(%) · 환율 차트는 시장환율 · 표는 고시환율", "macro-commodities")
     return panel_grid("daily-grid", [market_panel, macro_panel, equity_panel, news_panel])
 
 
