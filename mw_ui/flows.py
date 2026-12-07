@@ -1,4 +1,4 @@
-from .definitions import INVESTORS, MARKET_LABELS, SECTORS
+from .definitions import INVESTORS, MARKET_LABELS, SECTORS, SPOT_INVESTORS
 
 WON_PER_EOK = 100_000_000
 
@@ -8,11 +8,11 @@ def tone(amount):
 
 
 def waterfall(ranked, market, market_amount=None, *, investor="foreign"):
-    column = list(INVESTORS).index(investor)
+    column = tuple(SPOT_INVESTORS).index(investor)
     from .dashboard import _text, formatted
     totals, running = [], 0
     for name, values in ranked:
-        if values[column] is None:
+        if column >= len(values) or values[column] is None:
             continue
         amount = values[column]["value"] / WON_PER_EOK
         totals.append((name, running, running + amount, amount))
@@ -49,7 +49,7 @@ def waterfall(ranked, market, market_amount=None, *, investor="foreign"):
                      f'd="M{left} {level:.2f}H{right+5}"/><text x="{right+10}" y="{level-3:.2f}">전체 합계</text>'
                      f'<text x="{right+10}" y="{level+12:.2f}">{total}</text>')
     return (f'<svg class="sector-waterfall" viewBox="0 0 680 279" role="img" '
-            f'aria-label="{_text(market)} 업종별 {INVESTORS[investor]} 순매수 워터폴 · 전체 합계 {total}">{"".join(items)}</svg>')
+            f'aria-label="{_text(market)} 업종별 {SPOT_INVESTORS[investor]} 순매수 워터폴 · 전체 합계 {total}">{"".join(items)}</svg>')
 
 
 
@@ -83,15 +83,38 @@ def flow_page(watch):
     stock = watch.get("stock_futures", {})
     spot_tables = {name: rows for name, rows in confirmed.items() if name in MARKET_LABELS.values()}
     stock_rows = stock.get("rows") or [(label, None, (None, 0), (None, 0), None) for label in INVESTORS.values()]
+    def audit_cell(values):
+        if any(value is None for value in values):
+            return '<td class="number">미확인</td>'
+        total = sum(values)
+        if total == 0:
+            return '<td class="number" data-flow-balanced="true">0</td>'
+        amount = (f"{total:+,.0f}원" if abs(total) < WON_PER_EOK else
+                  f"{formatted(total / WON_PER_EOK, 2, signed=True)}억원")
+        return f'<td class="number {tone(total)}" data-flow-balanced="false">{amount}</td>'
+
     for market, entries in (*spot_tables.items(), (stock_name, stock_rows)):
+        spot = market in spot_tables
+        if spot:
+            by_investor = {row[0]: row for row in entries}
+            entries = [by_investor.get(label, (label, None, (None, 0), (None, 0), None))
+                       for label in SPOT_INVESTORS.values()]
         for investor, point, five, twenty, baseline in entries:
             market_rows.append(f'<tr data-desk-market="{_text(market)}"><th scope="row">{_text(market)} · {_text(investor)}</th>'
                                f'<td class="number">{cell(point)}</td>'
                                f'<td class="number">{window(five, 5, baseline)}</td>'
                                f'<td class="number">{window(twenty, 20, baseline)}</td></tr>')
+        if spot:
+            bases = {base["day"] for _, _, _, _, base in entries if base}
+            columns_to_sum = ([p["value"] if p else None for _, p, _, _, _ in entries],
+                              [five[0] for _, _, five, _, _ in entries],
+                              [twenty[0] for _, _, _, twenty, _ in entries])
+            checks = "".join(audit_cell(values if len(bases) == 1 else [None]) for values in columns_to_sum)
+            market_rows.append(f'<tr class="market-balance" data-desk-market="{_text(market)}">'
+                               f'<th scope="row">{_text(market)} · 검증 합계</th>{checks}</tr>')
     columns = (("시장 · 투자자", ""), ("직전 확정치", "number"), ("5거래일", "number"), ("20거래일", "number"))
     market_panel = _panel("시장별 순매수", _table(columns, "".join(market_rows), "시장별 순매수"),
-                          "기준일 이전 최근 확정 거래일 · 5일·20일은 해당 거래일까지 · 억원", "card-32f864ed0c2e")
+                          "기준일 이전 최근 확정 거래일 · 억원 · 검증 합계는 원 단위 합산", "card-32f864ed0c2e")
 
     data = watch.get("flow_ytd", {})
     references = watch.get("flow_sources", {})
@@ -118,13 +141,13 @@ def flow_page(watch):
                      f'<b class="{tone(amount)}">{amount / WON_PER_EOK:+,.2f}억원</b>{label}</small>')
     chart_panel = _panel(title, chart + "".join(notes), "연초 이후 · 억원", "card-81ffa66edde6", market="코스피")
 
-    industry_columns = (("업종", ""), *((name, "number") for name in INVESTORS.values()))
-    sector_panels, waterfall_panels = [], {key: [] for key in INVESTORS}
+    industry_columns = (("업종", ""), *((name, "number") for name in SPOT_INVESTORS.values()))
+    sector_panels, waterfall_panels = [], {key: [] for key in SPOT_INVESTORS}
 
     def add_waterfall(market, investor, chart, note):
         market_index = tuple(MARKET_LABELS.values()).index(market)
-        position = market_index * len(INVESTORS) + tuple(INVESTORS).index(investor) + 1
-        title = f"{market} 업종별 {INVESTORS[investor]} 순매수 워터폴"
+        position = market_index * len(SPOT_INVESTORS) + tuple(SPOT_INVESTORS).index(investor) + 1
+        title = f"{market} 업종별 {SPOT_INVESTORS[investor]} 순매수 워터폴"
         waterfall_panels[investor].append(_panel(title, chart or empty("업종별 순매수대금 미확보"), note,
                                                  market=market, compact_order=position))
 
@@ -134,12 +157,13 @@ def flow_page(watch):
         dates = sorted({p["day"] for _, values in entries for p in values if p})
         if not dates:
             sector_panels.append(_panel(title, empty("확인된 업종별 순매수대금이 없습니다."), "억원", market=market))
-            for key in INVESTORS:
+            for key in SPOT_INVESTORS:
                 add_waterfall(market, key, "", "억원")
             continue
         # Use the same market snapshot for the ranking, including old saved dashboards.
         latest = dates[-1]
-        ranked = [(name, [p if p and p["day"] == latest else None for p in values])
+        ranked = [(name, [p if p and p["day"] == latest else None
+                          for p in (list(values) + [None] * len(SPOT_INVESTORS))[:len(SPOT_INVESTORS)]])
                   for name, values in entries if any(p and p["day"] == latest for p in values)]
         ranked.sort(key=lambda row: (row[1][0] is None, -row[1][0]["value"] if row[1][0] else 0, row[0]))
         rows = []
@@ -154,8 +178,9 @@ def flow_page(watch):
             rows.append(f'<tr><th scope="row"><span tabindex="0" class="sector-trigger" '
                         f'data-sector-tip="{_text(tip)}" aria-label="{_text(name + " · " + tip)}">'
                         f'{_text(name)}</span></th>{"".join(cells)}</tr>')
-        for key, label in INVESTORS.items():
-            market_total = next((p["value"] for investor, current, _, _, base in watch.get("markets", {}).get(market, [])
+        for key, label in SPOT_INVESTORS.items():
+            totals = [*watch.get("markets", {}).get(market, []), *spot_tables.get(market, [])]
+            market_total = next((p["value"] for investor, current, _, _, base in totals
                                  if investor == label for p in (current, base)
                                  if p and p["day"] == latest and p["unit"] == "KRW"), None)
             bridge = waterfall(ranked, market, market_total, investor=key)

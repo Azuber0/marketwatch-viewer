@@ -54,6 +54,8 @@ body[data-tab="flows"] .empty {
   [data-compact-order="4"] { order: 4; }
   [data-compact-order="5"] { order: 5; }
   [data-compact-order="6"] { order: 6; }
+  [data-compact-order="7"] { order: 7; }
+  [data-compact-order="8"] { order: 8; }
 }
 
 .sector-trigger {cursor:help; text-decoration:underline dotted #9da5af; text-underline-offset:3px}
@@ -63,3 +65,5 @@ body[data-tab="flows"] .empty {
 .sector-waterfall .positive {fill:#bb4740}.sector-waterfall .negative {fill:#416a9f}
 .sector-waterfall .total {fill:#364253}.water-zero {stroke:#858f9b}.water-join {stroke:#a3a9af;stroke-dasharray:2 2}
 @media print {.sector-popup {display:none!important}.sector-trigger {text-decoration:none}}
+
+.market-balance { font-weight: 650; background: #f4f7f9; }

@@ -1,4 +1,5 @@
 INVESTORS = {"foreign": "외국인", "institution": "기관", "individual": "개인"}
+SPOT_INVESTORS = {**INVESTORS, "other_corp": "기타법인"}
 COMPANIES = {"005930": "삼성전자", "000660": "SK하이닉스", "MU": "마이크론"}
 CLOSE_TABLE_EXTRAS = (
     ("402340", "SK스퀘어", "402340"), ("034730", "(주)SK", "034730"),
