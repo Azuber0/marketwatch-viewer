@@ -7,6 +7,10 @@
 .band-cards .panel h3 { margin: 8px 0 2px; font-size: 13px; }
 .band-cards .trend figcaption { gap: 3px 8px; }
 .band-cards details { margin: 4px 0 10px; }
+.band-period { display: grid; grid-template-columns: auto minmax(0,1fr) 4.5em; gap: 8px; align-items: center; margin: 6px 0; color: var(--muted); font-size: 12px; }
+.band-period input { width: 100%; min-width: 0; margin: 0; accent-color: var(--accent); }
+.band-period output { text-align: right; font-weight: 600; }
+@media print { .band-period { display: none; } }
 
 .watch-wide {
   display: grid;

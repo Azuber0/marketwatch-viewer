@@ -9,6 +9,7 @@ from statistics import quantiles
 
 from .dashboard import _VIEW, _badge, _panel, _route, _row, _table, _text, formatted, is_output, panel_grid
 from .consensus import PROVIDERS, replace_consensus
+from .band_periods import MAX_BAND_YEARS, band_periods, years_before
 from .definitions import CLOSE_TABLE_EXTRAS, COMPANIES, INVESTORS
 
 
@@ -49,8 +50,24 @@ def tick_label(value):
     return f"{value:,.6f}".rstrip("0").rstrip(".")
 
 
+def date_ticks(first, last):
+    span = (last - first).days
+    years = span > 500
+    labels = {first, last}
+    if years:
+        step = max(1, ceil((last.year - first.year) / 8))
+        labels.update(date(year, 1, 1) for year in range(first.year + step, last.year + 1, step)
+                      if (date(year, 1, 1) - first).days > span * .15
+                      and (last - date(year, 1, 1)).days > span * .15)
+    elif span > 160:
+        labels.update(date(first.year, month, 1) for month in (4, 7, 10)
+                      if first < date(first.year, month, 1) < last and (last - date(first.year, month, 1)).days > 28)
+    pattern = "%Y" if span > 3650 else "%y.%m" if years else "%m.%d"
+    return [(day, day.strftime(pattern)) for day in sorted(labels)]
+
+
 def plot(series, title, missing, unit, *, dual_price=False, axis_units=None, bars=False, domain=None, max_gap_days=None,
-         right=None, styles=None, band_anchors=None, book_dates=None, close_ratios=None, band_breaks=(), consensus_fx=None,
+         right=None, styles=None, band=False, book_dates=None, close_ratios=None, band_breaks=(), consensus_fx=None,
          carried_from=None):
     usable = {name: [(day, value) for day, value in values
                      if not domain or domain[0] <= day <= domain[1]] for name, values in series.items()}
@@ -63,7 +80,6 @@ def plot(series, title, missing, unit, *, dual_price=False, axis_units=None, bar
     left, top, bottom = 54, 25, 145
     if right is None:
         right = PRICE_PLOT_RIGHT if dual_price else 691 if axis_units else 741
-    band = band_anchors is not None
     svg_width, height = (420, 204) if band else (760, 170)
     if band:
         left, right, top, bottom = 38, 365, 21, 179
@@ -199,19 +215,8 @@ def plot(series, title, missing, unit, *, dual_price=False, axis_units=None, bar
         label_x = min(right, end_x) + 9
         content.append(f'<path class="band-leader {style}" d="M{end_x:.2f} {y:.2f} L{label_x-2:.2f} {label_y:.2f}"/>'
                        f'<text class="band-label" x="{label_x:.2f}" y="{label_y+3.5:.2f}">{_text(name)}</text>')
-    years = span > 500
-    labels = {first, last}
-    if years:
-        step = max(1, ceil((last.year - first.year) / 8))
-        labels.update(date(year, 1, 1) for year in range(first.year + step, last.year + 1, step)
-                      if (date(year, 1, 1) - first).days > span * .15
-                      and (last - date(year, 1, 1)).days > span * .15)
-    elif span > 160:
-        labels.update(date(first.year, month, 1) for month in (4, 7, 10)
-                      if first < date(first.year, month, 1) < last and (last - date(first.year, month, 1)).days > 28)
-    for day in sorted(labels):
+    for day, label in date_ticks(first, last):
         anchor = "start" if day == first else "end" if day == last else "middle"
-        label = day.strftime("%Y" if span > 3650 else "%y.%m" if years else "%m.%d")
         content.append(f'<text x="{x_at(day):.2f}" y="{bottom+18}" text-anchor="{anchor}">{label}</text>')
     samples = [[day, x, descriptions[day], markers[day]] for day, x in positions.items()]
     data = _text(json.dumps(samples, ensure_ascii=False, separators=(",", ":")))
@@ -234,7 +239,7 @@ def band_levels(ratios):
 
 def band_basis_curve(days, prices, ratios, breaks=(), book_updates=None):
     """Join observed changes in the per-share fundamental. Never bridge a missing period."""
-    curve, anchors, block = [], set(), []
+    curve, block = [], []
 
     def connect(block):
         knots = [0]
@@ -245,7 +250,6 @@ def band_basis_curve(days, prices, ratios, breaks=(), book_updates=None):
                 knots.append(i)
         if knots[-1] != len(block) - 1:
             knots.append(len(block) - 1)
-        anchors.update(block[i][0] for i in knots)
         curve.append(block[0][:2])
         for start, end in zip(knots, knots[1:]):
             _, low, first = block[start]
@@ -261,7 +265,7 @@ def band_basis_curve(days, prices, ratios, breaks=(), book_updates=None):
         block.append((day, prices[day] / ratios[day], ordinal))
     if block:
         connect(block)
-    return curve, anchors
+    return curve
 
 
 def book_observations(watch, name):
@@ -275,8 +279,7 @@ def book_observations(watch, name):
             yield day, value, basis
 
 
-def band_chart(watch, company, metric, label):
-    dates = watch.get("three_years")
+def band_history(watch, company, metric, dates):
     prices = dict(watch.get("prices", {}).get(company, []))
     if metric == "pbr_forward":
         for day, close in watch.get("archived_band_prices", {}).get(company, {}).items():
@@ -300,24 +303,75 @@ def band_chart(watch, company, metric, label):
                 fresh_days.add(day)
     sessions = sorted(d for d, price in prices.items() if price > 0 and dates and dates[0] <= d <= dates[1])
     days = [d for d in sessions if ratios.get(d, 0) > 0]
-    if len(days) < 2:
-        return "", f"{label} · 산출 가능한 배수 부족"
     breaks = {day for previous, day in zip(sessions, sessions[1:])
               if ratios.get(previous, 0) <= 0 or (date.fromisoformat(day) - date.fromisoformat(previous)).days > 31}
-    sample = [ratios[d] for d in days if d in fresh_days] if metric == "pbr_forward" else []
-    levels = band_levels(sample if len(sample) >= 2 else [ratios[d] for d in days])
-    basis, anchors = band_basis_curve(days, prices, ratios, breaks, book_updates)
+    by_day = dict(band_basis_curve(days, prices, ratios, breaks, book_updates))
+    return [(d, prices[d], actual_ratios.get(d), by_day.get(d), d in breaks, d in fresh_days) for d in sessions]
+
+
+def band_window(history, dates):
+    rows = [row for row in history if dates[0] <= row[0] <= dates[1]]
+    complete = [row for row in rows if row[3] is not None]
+    if len(complete) < 2:
+        return rows, {}
+    sample = [row[2] for row in complete if row[5]]
+    levels = band_levels(sample if len(sample) >= 2 else [row[2] for row in complete])
+    guides = [row[3] for row in complete]
+    low, high = min(guides) * levels[0], max(guides) * levels[-1]
+    ticks = axis_ticks([low, high, *(row[1] for row in rows)])
+    first, last = map(date.fromisoformat, dates)
+    return rows, {"levels": levels, "ticks": ticks, "labels": [(day.isoformat(), label)
+                    for day, label in date_ticks(first, last)]}
+
+
+def band_chart(watch, company, metric, label, dates=None, *, history=None):
+    dates = dates or watch.get("three_years")
+    if history is None:
+        history = band_history(watch, company, metric, dates)
+    rows, window = band_window(history, dates) if dates else ([], {})
+    if not window:
+        return "", f"{label} · 산출 가능한 배수 부족"
     styles, lines = {}, {}
-    for i, level in enumerate(levels):
+    for i, level in enumerate(window["levels"]):
         name = f"{level:.1f}배"
-        lines[name] = [(day, value * level) for day, value in basis]
+        lines[name] = [(day, basis * level) for day, _, _, basis, _, _ in rows if basis is not None]
         styles[name] = f"series-band-{i}"
-    lines["종가"] = sorted((d, value) for d, value in prices.items() if dates[0] <= d <= dates[1] and value > 0)
+    lines["종가"] = [(row[0], row[1]) for row in rows]
     styles["종가"] = SERIES_STYLE[company]
     unit = "USD" if company == "마이크론" else "원"
     chart = plot(lines, f"{company} {label} 밴드", "", unit, domain=dates, max_gap_days=31,
-                 styles=styles, band_anchors=anchors, close_ratios=actual_ratios, band_breaks=breaks)
+                 styles=styles, band=True, close_ratios={row[0]: row[2] for row in rows},
+                 band_breaks={row[0] for row in rows if row[4]})
     return chart, ""
+
+
+def adjustable_band(watch, company, metric, label):
+    dates = watch.get("three_years")
+    if not dates or _VIEW.get().get("paper"):
+        chart, missing = band_chart(watch, company, metric, label)
+        return chart or empty(missing), bool(chart)
+    end = dates[1]
+    earliest = years_before(date.fromisoformat(end), MAX_BAND_YEARS).isoformat()
+    history = band_history(watch, company, metric, (earliest, end))
+    first = next((row[0] for row in history if row[3] is not None), end)
+    periods = list(band_periods(end, first))
+    windows = [{"label": name, "start": domain[0], **band_window(history, domain)[1]} for name, domain in periods]
+    default = min(3, len(windows) - 1)
+    chart, missing = band_chart(watch, company, metric, label, periods[default][1], history=history)
+    fallback = chart or empty(missing)
+    available = any(window.get("levels") for window in windows)
+    if not available or len(windows) == 1:
+        return fallback, available
+    data = {"end": end, "windows": windows, "rows": [row[:5] for row in history if row[0] >= periods[-1][1][0]],
+            "style": SERIES_STYLE[company], "unit": "USD" if company == "마이크론" else "만원",
+            "title": f"{company} {label} 밴드. 날짜별 값은 방향키로 이동", "empty": empty(missing or f"{label} · 산출 가능한 배수 부족")}
+    payload = json.dumps(data, ensure_ascii=False, separators=(",", ":")).replace("<", r"\u003c")
+    return ('<div data-band-range>'
+            f'<script type="application/json">{payload}</script>'
+            f'<label class="band-period"><span>기간</span><input type="range" min="0" max="{len(windows) - 1}" '
+            f'step="1" value="{default}" aria-label="{_text(company + " " + label + " 밴드 기간")}" '
+            f'aria-valuetext="{windows[default]["label"]}"><output>{windows[default]["label"]}</output></label>'
+            f'<div data-band-chart>{fallback}</div></div>'), available
 
 
 def company_band_panel(watch, company, family):
@@ -326,14 +380,13 @@ def company_band_panel(watch, company, family):
         "PBR": ("pbr_forward", "12M 선행 PBR"),
         "Trailing PER": ("per", "Trailing PER"),
     }
-    chart, missing = band_chart(watch, company, *options[family])
-    blocks = [f'<h3>{options[family][1]}</h3>' + (chart or empty(missing))]
+    chart, _ = adjustable_band(watch, company, *options[family])
+    blocks = [f'<h3>{options[family][1]}</h3>' + chart]
     if family == "PBR":
-        trailing, unavailable = band_chart(watch, company, "pbr", "Trailing PBR")
-        if trailing or not is_output():
-            blocks.append('<details><summary>Trailing PBR 밴드</summary>'
-                          + (trailing or f'<p>{_text(unavailable)}</p>') + '</details>')
-    method = ("3년간 확인한 양수 배수의 최저와 90백분위 사이에 ⅓·중간·⅔ 지점을 두고 소수 첫째 자리로 반올림합니다. "
+        trailing, available = adjustable_band(watch, company, "pbr", "Trailing PBR")
+        if available or not is_output():
+            blocks.append('<details><summary>Trailing PBR 밴드</summary>' + trailing + '</details>')
+    method = ("표시 기간에 확인한 양수 배수의 최저와 90백분위 사이에 ⅓·중간·⅔ 지점을 두고 소수 첫째 자리로 반올림합니다. "
               "밴드 가격은 배수에 주당 이익 또는 주당 자본을 곱한 값입니다. 관측점 사이의 선은 선형 보간합니다.")
     if family in {"PER", "Trailing PER"}:
         method += " 순이익이 0 이하인 기간은 PER 산출 대상에서 제외합니다."
