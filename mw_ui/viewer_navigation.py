@@ -30,18 +30,13 @@ _TAB_SCROLL = """<script>
 </script>"""
 
 
-def viewer_tab(example=False, *, public_cloud=False):
-    static = Path(__file__).with_name("static")
-    st.html(static / "viewer-navigation.css")
-    cloud_chrome = ""
-    if public_cloud:
-        script = (static / "viewer-cloud.js").read_text(encoding="utf-8")
-        cloud_chrome = f"<script>{script}</script>"
+def viewer_tab(example=False):
+    st.html(Path(__file__).with_name("static") / "viewer-navigation.css")
     with st.container(horizontal=True, gap=None, vertical_alignment="center", key="market_masthead"):
         st.html(f'<div class="market-identity">{BRAND_MARK}<strong>MarketWatch</strong></div>', width="content")
         tabs = st.tabs(list(TABS.values()), key="market_navigation", on_change="rerun")
         mode = "예시 데이터" if example else "실데이터"
-        st.html(f'<span class="market-mode">{mode}</span>' + _TAB_SCROLL + cloud_chrome, width="content",
+        st.html(f'<span class="market-mode">{mode}</span>' + _TAB_SCROLL, width="content",
                 unsafe_allow_javascript=True)
     return next(key for key, panel in zip(TABS, tabs, strict=True) if panel.open)
 
