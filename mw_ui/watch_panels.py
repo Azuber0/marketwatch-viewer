@@ -1,7 +1,7 @@
 import json
 from bisect import bisect_right
 from collections import defaultdict
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal, ROUND_HALF_UP
 from hashlib import blake2s
 from math import ceil, floor, isclose, log10
@@ -50,7 +50,8 @@ def tick_label(value):
 
 
 def plot(series, title, missing, unit, *, dual_price=False, axis_units=None, bars=False, domain=None, max_gap_days=None,
-         right=None, styles=None, band_anchors=None, book_dates=None, close_ratios=None, band_breaks=(), consensus_fx=None):
+         right=None, styles=None, band_anchors=None, book_dates=None, close_ratios=None, band_breaks=(), consensus_fx=None,
+         carried_from=None):
     usable = {name: [(day, value) for day, value in values
                      if not domain or domain[0] <= day <= domain[1]] for name, values in series.items()}
     usable = {name: values for name, values in usable.items() if values}
@@ -115,7 +116,10 @@ def plot(series, title, missing, unit, *, dual_price=False, axis_units=None, bar
         basis_starts = [change[0] for change in changes]
         paths = [[]]
         previous = None
+        previous_carry = False
+        carried_dates = (carried_from or {}).get(name, {})
         for day, value in values:
+            carried = carried_dates.get(day)
             x, y = positions[day], y_at(name, value)
             if bars:
                 width = min(12, (right - left) * 65 / max(1, span) / max(1, len(usable)))
@@ -130,7 +134,13 @@ def plot(series, title, missing, unit, *, dual_price=False, axis_units=None, bar
                                      or (band and name != "종가" and day in band_breaks)):
                         paths.append([])
                     previous = current
+                if previous_carry and not carried and paths[-1]:
+                    if date.fromisoformat(day) - date.fromisoformat(prior_day) == timedelta(days=1):
+                        paths[-1].append((x, paths[-1][-1][1]))
+                    else:
+                        paths.append([])
                 paths[-1].append((x, y))
+                previous_carry, prior_day = carried, day
             chosen_unit = axes_units.get(name, ("", unit))[1]
             shown = f"{formatted(value, 0 if chosen_unit == '원' else 2)} {chosen_unit}"
             if dual_price:
@@ -140,8 +150,10 @@ def plot(series, title, missing, unit, *, dual_price=False, axis_units=None, bar
             if band:
                 ratio = (close_ratios or {}).get(day)
                 shown = f"종가 기준 {formatted(ratio)}배" if ratio is not None else "종가 기준 배수 미확보"
-            if consensus_fx and name == "마이크론" and day in consensus_fx:
-                fx_day, rate, _ = consensus_fx[day]
+            if carried:
+                shown += f" · 전년도 관측 {carried} 이월"
+            if consensus_fx and name == "마이크론" and (carried or day) in consensus_fx:
+                fx_day, rate, _ = consensus_fx[carried or day]
                 shown += f" · {fx_day} 환율 {formatted(rate)}원/USD"
             if changes:
                 i = bisect_right(basis_starts, day) - 1
@@ -517,6 +529,30 @@ def grouped_watch_cards(defaults, layout):
     return grouped
 
 
+def carry_prior_consensus(lines, observations, domain):
+    """Create chart-only points between New Year and the first new observation."""
+    if not domain:
+        return {}
+    start, cutoff = map(date.fromisoformat, domain)
+    prior_year = str(start.year - 1)
+    carried_from = {}
+    for name, rows in lines.items():
+        prior = max(((d, v) for d, v in rows if d[:4] == prior_year and d < domain[0]), default=None)
+        if not prior:
+            continue
+        first_new = min((d for d, _ in observations.get(name, ()) if d >= domain[0]), default=None)
+        days = (cutoff - start).days + 1
+        if first_new:
+            days = min(days, (date.fromisoformat(first_new) - start).days)
+        if days <= 0:
+            continue
+        vintage, value = prior
+        display_days = [(start + timedelta(days=i)).isoformat() for i in range(days)]
+        carried_from[name] = dict.fromkeys(display_days, vintage)
+        lines[name] = [(day, value) for day in display_days] + [(d, v) for d, v in rows if d >= domain[0]]
+    return carried_from
+
+
 def watch_page(cards, watch, example, investor, layout=()):
     if watch and not example and watch.get("consensus_providers") != PROVIDERS:
         # Old portable files contain anonymous chart pairs. They cannot verify their provider.
@@ -569,12 +605,15 @@ def watch_page(cards, watch, example, investor, layout=()):
     consensus = []
     for year in (2027, 2028):
         title = f"{year}년 연간 영업이익 컨센서스 추이"
-        lines = dict(series.get(f"annual_consensus_{year}", {}))
+        observations = series.get(f"annual_consensus_{year}", {})
+        lines = dict(observations)
         fx = watch.get("consensus_fx", {})
         # The stored US series is in billions of USD; all plotted values are KRW trillions.
         lines["마이크론"] = [(day, usd_bn * fx[day][1] / 1000)
                             for day, usd_bn in lines.get("마이크론", []) if day in fx]
-        chart = plot(lines, title, f"{year}년 영업이익 전망 이력이 없습니다.", "조원", domain=ytd, consensus_fx=fx)
+        carried_from = carry_prior_consensus(lines, observations, ytd) if year == 2027 else None
+        chart = plot(lines, title, f"{year}년 영업이익 전망 이력이 없습니다.", "조원", domain=ytd,
+                     consensus_fx=fx, carried_from=carried_from)
         old_key = "card-" + blake2s(f"{year}년 연간 영업이익 추정 이력".encode(), digest_size=6).hexdigest()
         detail = (f'<details class="source-only"><summary>출처·환산 기준</summary>국내 FnGuide · {links} · '
                   '마이크론 <a href="https://markets.businessinsider.com/stocks/mu-stock" target="_blank" rel="noreferrer">FactSet</a>, 8월 결산. 관측일의 한국은행 ECOS 매매기준율을 '
