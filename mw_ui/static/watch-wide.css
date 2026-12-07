@@ -41,8 +41,6 @@
 .watch-wide .band-plot :is(.series-samsung,.series-hynix,.series-micron) polyline { stroke-width: 2.6px; }
 .watch-wide .band-plot g polyline.price-halo { stroke: white; stroke-width: 4.4px; }
 .band-plot figcaption i { width: 14px; height: 2.5px; vertical-align: middle; }
-.band-cards .panel-heading { display: block; }
-.band-cards .drag-handle { float: right; }
 .band-cards .panel-note { display: block; text-align: left; margin-top: 3px; }
 .band-cards .panel h3 { padding-top: 5px; border-top: 1px solid var(--line); }
 .watch-topics {display:grid;gap:14px}

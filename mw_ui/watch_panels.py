@@ -309,22 +309,21 @@ def band_chart(watch, company, metric, label):
 
 
 def company_band_panel(watch, company, family):
-    blocks = []
-    default, alternative = ((("per_forward", "12M 선행 PER"), ("per", "최근 4분기 PER"))
-                            if family == "PER" else (("pbr_forward", "12M 선행 PBR"), ("pbr", "Trailing PBR")))
-    plot_a, missing_a = band_chart(watch, company, *default)
-    plot_b, missing_b = band_chart(watch, company, *alternative)
-    first, second = default[1], alternative[1]
-    if company == "마이크론" and not plot_a and plot_b:
-        first, second, plot_a, plot_b, missing_b = second, first, plot_b, "", missing_a
-    blocks.append(f'<h3>{first}</h3>' + (plot_a or empty(missing_a)))
-    if plot_b:
-        blocks.append(f'<details><summary>{second} 밴드</summary>{plot_b}</details>')
-    elif missing_b and not is_output():
-        blocks.append(f'<details><summary>{second} 밴드</summary><p>{_text(missing_b)}</p></details>')
+    options = {
+        "PER": ("per_forward", "12M 선행 PER"),
+        "PBR": ("pbr_forward", "12M 선행 PBR"),
+        "Trailing PER": ("per", "Trailing PER"),
+    }
+    chart, missing = band_chart(watch, company, *options[family])
+    blocks = [f'<h3>{options[family][1]}</h3>' + (chart or empty(missing))]
+    if family == "PBR":
+        trailing, unavailable = band_chart(watch, company, "pbr", "Trailing PBR")
+        if trailing or not is_output():
+            blocks.append('<details><summary>Trailing PBR 밴드</summary>'
+                          + (trailing or f'<p>{_text(unavailable)}</p>') + '</details>')
     method = ("3년간 확인한 양수 배수의 최저와 90백분위 사이에 ⅓·중간·⅔ 지점을 두고 소수 첫째 자리로 반올림합니다. "
               "밴드 가격은 배수에 주당 이익 또는 주당 자본을 곱한 값입니다. 관측점 사이의 선은 선형 보간합니다.")
-    if family == "PER":
+    if family in {"PER", "Trailing PER"}:
         method += " 순이익이 0 이하인 기간은 PER 산출 대상에서 제외합니다."
     if family == "PBR":
         method += (" 선행 PBR의 회색선은 자본 컨센서스 관측점 사이를 보간한 참고선입니다. "
@@ -403,7 +402,7 @@ def company_numbers(company_data):
     for key, name in (("per", "후행 PER"), ("pbr", "후행 PBR"), ("per_forward", "12M 선행 PER"),
                       ("pbr_forward", "12M 선행 PBR")):
         values = []
-        for data in company_data:
+        for code, data in zip(COMPANIES, company_data, strict=True):
             ratio = data.get("ratios", {}).get(key)
             if ratio and ratio[0] is not None:
                 value, basis = ratio
@@ -419,15 +418,24 @@ def company_numbers(company_data):
                                 f'÷ {shares["value"]:,.0f}주 ({_text(shares["day"])})<br>= ')
                 elif blend:
                     fraction = blend[4:] + "<br>= "
-                origin = ""
-                if basis.get("url") and not is_output():
-                    origin = (f'<br>{_text(basis.get("basis", ""))} · '
-                              f'<a href="{_text(basis["url"])}" target="_blank" rel="noreferrer">'
-                              f'{_text(basis.get("label") or "원문")}</a> · 관측 {_text(basis["day"])}')
+                origin = basis.get("label") or basis.get("fundamental_source")
+                if key.endswith("_forward"):
+                    provider = PROVIDERS.get(code)
+                    if origin and "컨센서스" not in origin:
+                        origin = f"{origin} 컨센서스"
+                    elif not origin and provider and not is_output():
+                        origin = f"{provider} 컨센서스"
+                source_html = _text(origin or "출처 기록 없음")
+                if origin and basis.get("url") and not is_output():
+                    source_html = (f'<a href="{_text(basis["url"])}" target="_blank" rel="noreferrer">'
+                                   f'{source_html}</a>')
+                origin_line = (f'<strong>출처</strong> {source_html} · 관측 {_text(basis["day"])}<br>')
+                if not is_output() and basis.get("basis"):
+                    origin_line += f'<small>{_text(basis["basis"])}</small><br>'
                 values.append(f'{point_cell({**basis, "value": value})}'
                               f'<small class="fact-meta">종가 {_text(data["quote_day"])} · 대상 {_text(basis["period_end"])}</small>'
-                              f'<details><summary>계산 근거</summary>{fraction}'
-                              f'{formatted(basis["denominator"])} {_text(measure)}{origin}</details>')
+                              f'<details><summary>계산 근거</summary>{origin_line}{fraction}'
+                              f'{formatted(basis["denominator"])} {_text(measure)}</details>')
             else:
                 values.append(_badge("unavailable"))
         rows[name + " (배)"] = values
@@ -543,14 +551,17 @@ def watch_page(cards, watch, example, investor, layout=()):
         charts.append(f'<div id="quantity-{key}" data-quantity="{key}"{hidden}>{chart}</div>')
     quantities = _panel("종목별 순매매 대금", f'<div data-investor-module><nav class="watch-filters" '
                         f'aria-label="투자자">{"".join(nav)}</nav>{"".join(charts)}</div>', "억원")
+    short_note = "% · 당일 차입공매도 수량 ÷ 전체 거래량 · FnGuide"
+    if watch.get("short_volume_published"):
+        short_note += " · 거래범위가 다르면 FnGuide 일별 비중 적용"
     references = [
         _panel(title, plot({k: v for k, v in series.get(key, {}).items() if k != "마이크론"}, title, reason, "%", domain=ytd,
-                           max_gap_days=10 if key == "daily_loan_ratio" else None),
+                           max_gap_days=10),
                ("% · 일별" if key == "daily_loan_ratio" else "%") if is_output() else note)
         for key, title, note, reason in (
             ("daily_loan_ratio", "대차잔고비중", "% · 예탁결제원 일별 잔고 ÷ 같은 날 KRX 보통주 상장주식 수 × 100",
              "같은 거래일의 대차잔고 주수와 보통주 상장주식 수가 필요합니다."),
-            ("short_reference", "차입공매도비중", "% · FnGuide 주간 참고", "주간 차입공매도비중 자료가 없습니다."),
+            ("daily_short_volume_ratio", "차입공매도비중", short_note, "일별 차입공매도비중 자료가 없습니다."),
         )
     ]
     links = " · ".join(f'<a href="https://wcomp.fnguide.com/CompanyInfo/Consensus?cmp_cd={code}" '
@@ -568,7 +579,15 @@ def watch_page(cards, watch, example, investor, layout=()):
         detail = (f'<details class="source-only"><summary>출처·환산 기준</summary>국내 FnGuide · {links} · '
                   '마이크론 <a href="https://markets.businessinsider.com/stocks/mu-stock" target="_blank" rel="noreferrer">FactSet</a>, 8월 결산. 관측일의 한국은행 ECOS 매매기준율을 '
                   '우선하고 같은 날의 연준 H.10으로 보완합니다. 주말은 직전 공표 환율을 씁니다.</details>')
-        consensus.append(_panel(title, chart + detail, "조원", old_key))
+        coverage_note = ""
+        if year == 2028 and ytd:
+            firsts = {name: next((day for day, _ in lines.get(name, ()) if ytd[0] <= day <= ytd[1]), None)
+                      for code, name in COMPANIES.items() if code != "MU"}
+            if any(day is not None and (date.fromisoformat(day) - date.fromisoformat(ytd[0])).days > 7
+                   for day in firsts.values()):
+                dates = " · ".join(f"{name} {day}" for name, day in firsts.items() if day)
+                coverage_note = f'<p class="watch-chart-note">2028년 전망 첫 관측 · {_text(dates)}</p>'
+        consensus.append(_panel(title, chart + coverage_note + detail, "조원", old_key))
     book_lines = {name: [(d, v) for d, v, _ in book_observations(watch, name)]
                   for name in series.get("pbr_forward", {})}
     ratio_panels = [_panel(name, plot(book_lines if key == "pbr_forward" else series.get(key, {}), name,
@@ -579,7 +598,7 @@ def watch_page(cards, watch, example, investor, layout=()):
     groups = grouped_watch_cards({
         "primary": [daily, prices, company_numbers(companies), earnings_panel(companies, domain)],
         "ratios": ratio_panels,
-        "bands": [company_band_panel(watch, name, family) for family in ("PER", "PBR") for name in COMPANIES.values()],
+        "bands": [company_band_panel(watch, name, family) for family in ("PER", "PBR", "Trailing PER") for name in COMPANIES.values()],
         "consensus": consensus,
         "investors": [quantities, *ownership_panels(watch)],
         "loans": references,
