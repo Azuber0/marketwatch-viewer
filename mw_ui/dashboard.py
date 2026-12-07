@@ -418,8 +418,11 @@ def _news_sections(news, example):
 
 def _overnight_row(symbol, overnight):
     row = (overnight or {}).get(symbol, {})
+    npay = row.get("provider") == "npay_overnight"
     if overnight is None:
         href, label = f"https://www.nasdaq.com/market-activity/stocks/{symbol.lower()}", "Nasdaq 종목 원문"
+    elif npay:
+        href, label = f"https://m.stock.naver.com/worldstock/stock/{symbol}.O/total", "Npay 증권"
     else:
         href, label = "https://massive.com/docs/rest/stocks/trades-quotes/trades", "Massive · 미국 통합 SIP"
     source = f'<a href="{href}" target="_blank" rel="noopener noreferrer">{label}</a>'
@@ -433,9 +436,15 @@ def _overnight_row(symbol, overnight):
             baseline = _text(row["baseline_day"])
             parts.append(f'<span title="{baseline} 정규장 종가 대비">{change:+.2f}%</span>')
         stamp = datetime.fromisoformat(row["observed_at"]).astimezone(timezone(timedelta(hours=9)))
-        parts.append(f'<time datetime="{_text(row["observed_at"])}">{stamp:%H:%M} KST</time>')
+        clock = stamp.strftime("%H:%M:%S" if npay else "%H:%M")
+        parts.append(f'<time datetime="{_text(row["observed_at"])}">{clock} KST</time>')
         delay = row["delay_minutes"]
-        parts.append(f"{delay}분 지연" if delay else "실시간 계약")
+        if delay < 0:
+            parts.append("지연 여부 미표기")
+        elif delay:
+            parts.append(f"{delay}분 지연")
+        else:
+            parts.append("Npay 실시간 표기" if npay else "실시간 계약")
     detail = ("외부 공개용 시세 권한 미확인" if overnight is None
               else row.get("detail", "이 기준일에 확인된 오버나이트 체결이 없습니다."))
     if not parts:
