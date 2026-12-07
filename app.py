@@ -24,7 +24,7 @@ try:
     with path.open("rb") as stream:
         payload = stream.read(LIMIT)
     meta = report_bytes(payload)
-    tab = viewer_tab(example=meta["example"])
+    tab = viewer_tab(example=meta["example"], public_cloud=True)
     heading, controls = viewer_toolbar()
     with controls:
         day = st.selectbox("기준일", meta["dates"], width=142)
@@ -40,4 +40,4 @@ try:
 except (OSError, ValueError, EOFError, KeyError, TypeError, zlib.error):
     st.error("웹 열람 데이터를 읽을 수 없습니다. Daily에서 다시 내보낸 viewer_data.json.gz를 app.py 옆에 놓아 주세요.")
 
-# Viewer revision 5b13bf9c33afb262876dc61857181add46f16aea014bcef4dc6114e1eaf1e9bd
+# Viewer revision ee3893b9913bb40d6ae7bef5a029cb44640899a41e834e981be172d3f3528b35
