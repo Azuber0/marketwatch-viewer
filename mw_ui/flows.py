@@ -14,42 +14,46 @@ def waterfall(ranked, market, market_amount=None, *, investor="foreign"):
     for name, values in ranked:
         if column >= len(values) or values[column] is None:
             continue
-        amount = values[column]["value"] / WON_PER_EOK
+        amount = values[column]["value"]
         totals.append((name, running, running + amount, amount))
         running += amount
     if not totals:
         return ""
-    reference = market_amount / WON_PER_EOK if market_amount is not None else None
-    lo = min(0, reference or 0, *(min(a, b) for _, a, b, _ in totals))
-    hi = max(0, reference or 0, *(max(a, b) for _, a, b, _ in totals))
+    reference = running if market_amount is None else market_amount
+    origin = "표시 업종 합산" if market_amount is None else ""
+    total = formatted(reference / WON_PER_EOK, 0, signed=True) + "억원"
+    lo = min(0, reference, *(min(a, b) for _, a, b, _ in totals))
+    hi = max(0, reference, *(max(a, b) for _, a, b, _ in totals))
     span = hi - lo or 1
-    y = lambda value: 26 + (hi - value) / span * 168
-    left, right = 14, 580
+    def y(value):
+        return 26 + (hi - value) / span * 168
+
+    left, right = 14, 565
     step = (right - left) / len(totals)
     width = step * .68
-    items = [f'<path class="water-zero" d="M{left} {y(0):.2f}H{right}"/>']
+    level = y(reference)
+    items = [f'<path class="water-zero" d="M{left} {y(0):.2f}H{right}"/>',
+             f'<path class="water-total" fill="none" stroke="#333f4c" stroke-dasharray="5 3" '
+             f'd="M{left} {level:.2f}H{right+7}"/>']
     for i, (name,start,end,amount) in enumerate(totals):
         x = left + (i + .5) * step
         top = min(y(start),y(end))
         style = "positive" if amount >= 0 else "negative"
-        value = formatted(amount, 0, signed=True)
+        value = formatted(amount / WON_PER_EOK, 0, signed=True)
         items.append(f'<g tabindex="0" aria-label="{_text(name)} {value}억원"><title>{_text(name)} {value}억원 · '
-                     f'누적 {formatted(end, 0, signed=True)}억원</title><rect class="{style}" x="{x-width/2:.2f}" '
+                     f'누적 {formatted(end / WON_PER_EOK, 0, signed=True)}억원</title><rect class="{style}" x="{x-width/2:.2f}" '
                      f'y="{top:.2f}" width="{width:.2f}" height="{max(.9,abs(y(start)-y(end))):.2f}"/>'
                      f'<text transform="translate({x+2:.2f} 210) rotate(-53)" text-anchor="end">{_text(name)}</text></g>')
         if i < len(totals)-1:
             items.append(f'<path class="water-join" d="M{x+width/2:.2f} {y(end):.2f}h{step-width:.2f}"/>')
-    if reference is None:
-        total = "미확보"
-        items.append(f'<text x="{right+10}" y="35">전체 합계</text><text x="{right+10}" y="50">미확보</text>')
-    else:
-        total = formatted(reference, 0, signed=True) + "억원"
-        level = y(reference)
-        items.append(f'<path class="water-total" fill="none" stroke="#333f4c" stroke-dasharray="5 3" '
-                     f'd="M{left} {level:.2f}H{right+5}"/><text x="{right+10}" y="{level-3:.2f}">전체 합계</text>'
-                     f'<text x="{right+10}" y="{level+12:.2f}">{total}</text>')
+    label_x = right + 12
+    items.append(f'<text x="{label_x}" y="{level-11:.2f}">전체 합계</text>'
+                 f'<text class="water-amount" x="{label_x}" y="{level:.2f}" dominant-baseline="middle">{total}</text>')
+    if origin:
+        items.append(f'<text class="water-origin" x="{label_x}" y="{level+15:.2f}">{origin}</text>')
+    summary = f"{total} · {origin}" if origin else total
     return (f'<svg class="sector-waterfall" viewBox="0 0 680 279" role="img" '
-            f'aria-label="{_text(market)} 업종별 {SPOT_INVESTORS[investor]} 순매수 워터폴 · 전체 합계 {total}">{"".join(items)}</svg>')
+            f'aria-label="{_text(market)} 업종별 {SPOT_INVESTORS[investor]} 순매수 워터폴 · 전체 합계 {summary}">{"".join(items)}</svg>')
 
 
 

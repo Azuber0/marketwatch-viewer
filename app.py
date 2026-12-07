@@ -4,7 +4,7 @@ from pathlib import Path
 
 import streamlit as st
 
-from mw_ui.viewer_navigation import show_report, viewer_tab, viewer_toolbar
+from mw_ui.bootstrap import load_renderer, renderer_revision
 from mw_ui.dataset import LIMIT, read_file
 
 
@@ -50,6 +50,11 @@ if not path.exists():
     path = ROOT / "viewer_data.example.json.gz"
 
 
+@st.cache_resource(show_spinner=False)
+def report_renderer(revision):
+    return load_renderer(ROOT / "mw_ui", revision)
+
+
 @st.cache_data(max_entries=8, show_spinner=False)
 def report_bytes(data, day=None):
     return read_file(data, day)
@@ -59,8 +64,9 @@ try:
     with path.open("rb") as stream:
         payload = stream.read(LIMIT)
     meta = report_bytes(payload)
-    tab = viewer_tab(example=meta["example"])
-    heading, controls = viewer_toolbar()
+    renderer = report_renderer(renderer_revision(ROOT / "mw_ui"))
+    tab = renderer.viewer_tab(example=meta["example"])
+    heading, controls = renderer.viewer_toolbar()
     with controls:
         day = st.selectbox("기준일", meta["dates"], width=142)
     if meta.get("trimmed"):
@@ -70,9 +76,9 @@ try:
     layout_file = ROOT / "viewer_layouts.json"
     if not meta["example"] and layout_file.is_file():
         layouts = json.loads(layout_file.read_text(encoding="utf-8"))
-    show_report(heading, tab, model, layouts.get(tab, []), example=meta["example"],
-                latest=meta["dates"][0], supply_targets=meta.get("supply_targets", []))
+    renderer.show_report(heading, tab, model, layouts.get(tab, []), example=meta["example"],
+                         latest=meta["dates"][0], supply_targets=meta.get("supply_targets", []))
 except (OSError, ValueError, EOFError, KeyError, TypeError, zlib.error):
     st.error("웹 열람 데이터를 읽을 수 없습니다. Daily에서 다시 내보낸 viewer_data.json.gz를 app.py 옆에 놓아 주세요.")
 
-# Viewer revision 8f233128945f53edc1053e301574a178a5789c24ad29570c11cb3afc914d92ff
+# Viewer revision 99d70e46ddfdc7bfb303d68866f8d0b7d8dcc5c47bab8d7abc37697d3677a482

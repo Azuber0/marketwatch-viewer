@@ -62,6 +62,8 @@ body[data-tab="flows"] .empty {
 .sector-popup {position:fixed;z-index:100;pointer-events:none;white-space:pre-line;line-height:1.65;padding:8px 12px;color:#202734;background:white;border:1px solid #bbc2cb;border-radius:5px;box-shadow:0 3px 12px #0002;font-size:12px}
 .sector-waterfall {width:100%;display:block;max-height:585px}
 .sector-waterfall text {font:12px sans-serif;fill:#303943}
+.sector-waterfall .water-amount {font-weight:650}
+.sector-waterfall .water-origin {font-size:10px;fill:#566573}
 .sector-waterfall .positive {fill:#bb4740}.sector-waterfall .negative {fill:#416a9f}
 .sector-waterfall .total {fill:#364253}.water-zero {stroke:#858f9b}.water-join {stroke:#a3a9af;stroke-dasharray:2 2}
 @media print {.sector-popup {display:none!important}.sector-trigger {text-decoration:none}}
