@@ -145,6 +145,8 @@ tbody th, tbody td { padding: 3px 6px; border-bottom: 1px solid #e8eef3; }
 tbody th { font-weight: 500; }
 tbody tr:last-child > * { border-bottom-color: transparent; }
 tbody tr.group-start:not(:first-child) > * { border-top: 1px solid #c8d7e2; }
+.overnight-row td { color: var(--muted); font-size: .85em; line-height: 1.4; white-space: normal; }
+.overnight-row strong { margin-right: .4em; }
 tbody tr:hover > * { background: #f3f7fa; }
 tbody .chart-row { cursor: pointer; }
 .chart-link { color: inherit; text-decoration: underline dotted; }

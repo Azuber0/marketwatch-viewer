@@ -108,14 +108,27 @@ if (board && csrf) {
     }
 
     function saveRowOrder(row) {
-        const rows = [...row.parentElement.rows];
-        for (const item of rows) {
+        const rows = [...row.parentElement.querySelectorAll("tr[data-series]")];
+        rows.forEach((item, index) => {
             const market = item.querySelector(".market")?.textContent;
-            item.classList.toggle("group-start", Boolean(market && market !== item.previousElementSibling?.querySelector(".market")?.textContent));
-        }
+            item.classList.toggle("group-start", Boolean(market && market !== rows[index - 1]?.querySelector(".market")?.textContent));
+        });
         const handle = row.querySelector(".row-handle");
         handle.focus({preventScroll:true});
         save(rows.map(item => item.dataset.series), handle.dataset.rowPanel);
+    }
+
+    function detailRow(row) {
+        const next = row.nextElementSibling;
+        return next?.dataset.detailFor === row.dataset.series ? next : null;
+    }
+
+    function moveRow(item, target, before) {
+        const detail = detailRow(item);
+        const anchor = before ? target : (detailRow(target) || target).nextElementSibling;
+        if (anchor === item) return;
+        target.parentElement.insertBefore(item, anchor);
+        if (detail) item.after(detail);
     }
 
     let drag = null;
@@ -127,7 +140,8 @@ if (board && csrf) {
     function showPosition(hit) {
         const {item, x, y} = drag;
         if (drag.row) {
-            const row = hit?.closest("tr[data-series]");
+            const line = hit?.closest("tr");
+            const row = line?.dataset.detailFor ? line.previousElementSibling : line?.closest("tr[data-series]");
             clearRowMark();
             if (!row || row === item || row.parentElement !== item.parentElement) return false;
             const rect = row.getBoundingClientRect();
@@ -224,7 +238,7 @@ if (board && csrf) {
         item.classList.remove("drag-origin", "row-drag-origin");
         board.classList.remove("drag-active");
         if (active && commit && row && target) {
-            target.parentElement.insertBefore(item, before ? target : target.nextElementSibling);
+            moveRow(item, target, before);
             saveRowOrder(item);
         } else if (active && commit && !row && preview) {
             preview.replaceWith(item);
@@ -295,12 +309,16 @@ if (board && csrf) {
         if (!step || (row && ["ArrowLeft", "ArrowRight"].includes(event.key))) return;
         event.preventDefault();
         const item = handle.closest(row ? "tr" : "[data-card]");
-        const list = row ? [...item.parentElement.rows] : cards();
+        const list = row ? [...item.parentElement.querySelectorAll("tr[data-series]")] : cards();
         const target = list[list.indexOf(item) + step];
         if (!target) return;
-        target.parentElement.insertBefore(item, step < 0 ? target : target.nextElementSibling);
-        if (row) saveRowOrder(item);
-        else saveCardOrder(item);
+        if (row) {
+            moveRow(item, target, step < 0);
+            saveRowOrder(item);
+        } else {
+            target.parentElement.insertBefore(item, step < 0 ? target : target.nextElementSibling);
+            saveCardOrder(item);
+        }
         handle.scrollIntoView({block:"nearest", inline:"nearest"});
     });
     document.querySelector("[data-reset-layout]")?.addEventListener("click", async () => {
