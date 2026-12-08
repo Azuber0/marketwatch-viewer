@@ -409,8 +409,12 @@ def company_band_panel(watch, company, family):
         "PBR": ("pbr_forward", "12M 선행 PBR"),
         "Trailing PER": ("per", "Trailing PER"),
     }
-    chart, _ = adjustable_band(watch, company, *options[family])
-    blocks = [f'<h3>{options[family][1]}</h3>' + chart]
+    metric, label = options[family]
+    chart, _ = adjustable_band(watch, company, metric, label)
+    blocks = [f'<h3>{label}</h3>' + chart]
+    if (watch.get("public_view") and company == COMPANIES["MU"] and family in {"PER", "PBR"}
+            and not watch.get("series", {}).get(metric, {}).get(company)):
+        blocks.append('<p class="watch-chart-note"><strong>전망 자료 없음</strong> · 공개 가능한 전망 이력이 없어 종가만 표시합니다.</p>')
     if family == "PBR":
         trailing, available = adjustable_band(watch, company, "pbr", "Trailing PBR")
         if available or not is_output():
@@ -732,7 +736,12 @@ def watch_page(cards, watch, example, investor, layout=()):
     for key, title in (("consensus", "이익 컨센서스"), ("investors", "투자자 수급·보유"), ("loans", "대차·공매도")):
         topics.append(f'<section class="watch-topic" data-watch-slot="{key}"><h2>{title}</h2>'
                       + panel_grid("watch-bottom topic-cards", groups[key]) + '</section>')
+    forecast_note = ""
+    if watch.get("public_view"):
+        forecast_note = ('<p class="watch-chart-note">삼성전자·SK하이닉스 선행 밴드는 공개 FnGuide 전망을 사용합니다. '
+                         '차트의 날짜별 툴팁에서 전망 관측일과 자료 공백을 확인할 수 있습니다. '
+                         '퀀티와이즈·FactSet을 사용한 과거 선행 밴드는 PC 열람기에서 볼 수 있습니다.</p>')
     return (f'<div class="watch-wide">{row("primary", "watch-primary")}'
             f'<div>{row("ratios", "watch-bottom ratio-cards")}</div>'
-            f'{row("bands", "watch-bottom band-cards")}<div class="watch-topics">{"".join(topics)}</div>'
+            f'{forecast_note}{row("bands", "watch-bottom band-cards")}<div class="watch-topics">{"".join(topics)}</div>'
             '</div>')

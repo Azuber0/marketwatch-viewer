@@ -72,6 +72,8 @@ try:
     if meta.get("trimmed"):
         st.caption("용량 한도로 최근 기준일부터 담았습니다. 가장 오래된 기준일 " + meta["dates"][-1])
     model = report_bytes(payload, day)
+    if tab == "watch" and not meta["example"]:
+        model = {**model, "watch": {**model["watch"], "public_view": True}}
     layouts = meta.get("layouts", {})
     layout_file = ROOT / "viewer_layouts.json"
     if not meta["example"] and layout_file.is_file():
@@ -81,4 +83,4 @@ try:
 except (OSError, ValueError, EOFError, KeyError, TypeError, zlib.error):
     st.error("웹 열람 데이터를 읽을 수 없습니다. Daily에서 다시 내보낸 viewer_data.json.gz를 app.py 옆에 놓아 주세요.")
 
-# Viewer revision c35912039a86e8cd6fc2b1b58b70bd8bf6ba2caab605891438ea447e233dde19
+# Viewer revision a4463db7b50792c06bb717de54f1c2027d5dedeb6c107ca2f602f819a072f867
