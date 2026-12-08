@@ -416,13 +416,14 @@ def _news_sections(news, example):
     return "".join(sections)
 
 
-def _overnight_row(symbol, overnight):
-    row = (overnight or {}).get(symbol, {})
+def _session_row(symbol, rows, *, after_hours=False):
+    session = "애프터마켓" if after_hours else "오버나이트"
+    row = (rows or {}).get(symbol, {})
     npay = row.get("provider") == "npay_overnight"
     nasdaq = row.get("provider") == "nasdaq_summary"
-    if overnight is None or nasdaq:
+    if rows is None or nasdaq or after_hours:
         href, label = f"https://www.nasdaq.com/market-activity/stocks/{symbol.lower()}", "Nasdaq 종목 원문"
-        if nasdaq:
+        if nasdaq or after_hours:
             label = "Nasdaq Last Sale"
     elif npay:
         href, label = f"https://m.stock.naver.com/worldstock/stock/{symbol}.O/total", "Npay 증권"
@@ -448,8 +449,8 @@ def _overnight_row(symbol, overnight):
             parts.append(f"{delay}분 지연")
         else:
             parts.append("Nasdaq 실시간 표기" if nasdaq else "Npay 실시간 표기" if npay else "실시간 계약")
-    detail = ("외부 공개용 시세 권한 미확인" if overnight is None
-              else row.get("detail", "이 기준일에 확인된 오버나이트 체결이 없습니다."))
+    detail = ("외부 공개용 시세 권한 미확인" if rows is None
+              else row.get("detail", f"이 기준일에 확인된 {session} 체결이 없습니다."))
     if not parts:
         parts.append("—")
     if detail:
@@ -457,10 +458,10 @@ def _overnight_row(symbol, overnight):
     parts.append(source)
     colspan = 5 if is_output() else 6
     return (f'<tr class="overnight-row" data-detail-for="{symbol.lower()}"><td colspan="{colspan}">'
-            f'<strong>오버나이트</strong> {" · ".join(parts)}</td></tr>')
+            f'<strong>{session}</strong> {" · ".join(parts)}</td></tr>')
 
 
-def _daily(cards, news, example, memory_prices=None, overnight=None):
+def _daily(cards, news, example, memory_prices=None, overnight=None, after_hours=None):
     market_title = "주요 지수"
     macro_title = "금리·환율·원자재"
     equity_title = "관심 종목"
@@ -479,7 +480,8 @@ def _daily(cards, news, example, memory_prices=None, overnight=None):
                                separate_unit=panel == "macro", market=market,
                                group_start=bool(market and market != previous_market)))
             if not example and panel == "stocks" and symbol in {"MU", "NVDA"}:
-                result.append(_overnight_row(symbol, overnight))
+                rows = after_hours if after_hours is not None else overnight
+                result.append(_session_row(symbol, rows, after_hours=after_hours is not None))
             previous_market = market
         return "".join(result)
 
@@ -550,7 +552,7 @@ def _render(model, tab, example, investor, layout, token, embedded):
     day = model.get("as_of") or datetime.now(timezone(timedelta(hours=9))).date().isoformat()
     contents = {"monthly": lambda: monthly_page(model.get("calendar_events", []), day, _VIEW.get().get("paper")),
                 "daily": lambda: _daily({**cards, **model.get("daily_domestic_closes", {})}, model.get("news") or {}, example,
-                                        model.get("memory_prices"), model.get("overnight")),
+                                        model.get("memory_prices"), model.get("overnight"), model.get("after_hours")),
                 "flows": lambda: flow_page(watch), "watch": lambda: watch_page(cards, watch, example, investor, layout)}
     content = contents[tab]()
     panels = _VIEW.get()["panels"]
