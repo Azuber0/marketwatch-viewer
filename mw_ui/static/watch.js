@@ -108,7 +108,7 @@ function renderBand(target, data, view) {
     const left = 38, right = 365, top = 21, bottom = 179;
     const dayNumber = day => Date.parse(day) / 86400000;
     const start = dayNumber(view.start), span = dayNumber(data.end) - start;
-    const x = day => left + (day - start) * (right - left) / span;
+    const x = day => span ? left + (day - start) * (right - left) / span : (left + right) / 2;
     const low = view.ticks[0], high = view.ticks.at(-1);
     const y = value => bottom - (value - low) / (high - low) * (bottom - top);
     const ticks = new Intl.NumberFormat("en-US", {maximumFractionDigits: 6});
@@ -124,7 +124,19 @@ function renderBand(target, data, view) {
     }
 
     const rows = data.rows.filter(([day]) => day >= view.start)
-        .map(([day, close, ratio, basis, split]) => ({day, close, ratio, basis, split, time: dayNumber(day)}));
+        .map(([day, close, ratio, basis, split, observed, source, state]) =>
+            ({day, close, ratio, basis, split, observed, source, state, time: dayNumber(day)}));
+    const gapLabels = {missing: "전망 자료 없음", nonpositive_eps: "예상 EPS 0 이하"};
+    const gaps = new Set();
+    for (let i = 0; i < rows.length; i++) {
+        const row = rows[i];
+        if (!Object.hasOwn(gapLabels, row.state)) continue;
+        gaps.add(row.state);
+        const first = rows[i - 1] ? x((rows[i - 1].time + row.time) / 2) : left;
+        while (rows[i + 1]?.state === row.state) i++;
+        const end = rows[i + 1] ? x((rows[i].time + rows[i + 1].time) / 2) : right;
+        elements.push(`<rect class="band-gap ${row.state}" x="${first}" y="${bottom - 4}" width="${end - first}" height="4"/>`);
+    }
     function path(rows, value, style, guide) {
         const segments = [[]];
         let previous;
@@ -155,7 +167,7 @@ function renderBand(target, data, view) {
     path(rows, row => row.close, data.style, false);
     labels.sort((a, b) => a.mark - b.mark);
     let labelY = top - 18;
-    const endX = x(last.time);
+    const endX = last ? x(last.time) : right;
     for (const [index, label] of labels.entries()) {
         labelY = Math.min(Math.max(label.mark, labelY + 18), bottom - 18 * (labels.length - index - 1));
         elements.push(`<path class="band-leader ${label.style}" d="M${endX} ${label.mark} L${endX + 7} ${labelY}"/>
@@ -164,12 +176,15 @@ function renderBand(target, data, view) {
     target.innerHTML = `<figure class="trend band-plot"><svg viewBox="0 0 420 204" tabindex="0" role="img">
         ${elements.join("")}<line class="trend-cursor" y1="${top}" y2="${bottom}" visibility="hidden"/>
         <g class="hover-points" aria-hidden="true"></g></svg><output class="trend-tooltip" hidden></output>
-        <figcaption><span class="${data.style}"><i aria-hidden="true"></i>종가</span></figcaption></figure>`;
+        <figcaption><span class="${data.style}"><i aria-hidden="true"></i>종가</span>${[...gaps].map(state =>
+            `<span class="band-gap-label ${state}"><i aria-hidden="true"></i>${gapLabels[state]}</span>`).join("")}</figcaption></figure>`;
     const figure = target.querySelector("figure");
     figure.querySelector("svg").setAttribute("aria-label", data.title);
     figure.dataset.trend = JSON.stringify(rows.map(row => {
         const px = x(row.time), py = y(row.close);
-        const value = row.ratio === null ? "종가 기준 배수 미확보" : `종가 기준 ${multiplier.format(row.ratio).replace(/\.00$/, "")}배`;
+        let value = gapLabels[row.state] ?? (row.ratio === null ? "종가 기준 배수 미확보"
+            : `종가 기준 ${multiplier.format(row.ratio).replace(/\.00$/, "")}배`);
+        if (row.observed) value += ` · 전망 관측일 ${row.observed} · ${row.source}`;
         return [row.day, px, [value], [[data.style, px, py]]];
     }));
     bindTrend(figure);

@@ -25,6 +25,7 @@ SERIES_STYLE = {
 }
 PRICE_AXES = {"삼성전자": ("좌축", "원"), "SK하이닉스": ("우측 첫 축", "원"), "마이크론": ("우측 바깥 축", "USD")}
 PRICE_PLOT_RIGHT = 750  # 분기 영업이익과 공유하는 3년 시간축
+FORECAST_GAPS = {"missing": "전망 자료 없음", "nonpositive_eps": "예상 EPS 0 이하"}
 
 
 def empty(message):
@@ -68,7 +69,7 @@ def date_ticks(first, last):
 
 def plot(series, title, missing, unit, *, dual_price=False, axis_units=None, bars=False, domain=None, max_gap_days=None,
          right=None, styles=None, band=False, book_dates=None, close_ratios=None, band_breaks=(), consensus_fx=None,
-         carried_from=None):
+         carried_from=None, band_notes=None):
     usable = {name: [(day, value) for day, value in values
                      if not domain or domain[0] <= day <= domain[1]] for name, values in series.items()}
     usable = {name: values for name, values in usable.items() if values}
@@ -100,6 +101,14 @@ def plot(series, title, missing, unit, *, dual_price=False, axis_units=None, bar
         return bottom - (value - ticks[0]) / (ticks[-1] - ticks[0]) * (bottom - top)
 
     content, legend, shared_axis = [], [], False
+    if band_notes:
+        for i, day in enumerate(days):
+            reason = band_notes.get(day, ("", "", ""))[2]
+            if reason in FORECAST_GAPS:
+                left_edge = (x_at(date.fromisoformat(days[i - 1])) + x_at(date.fromisoformat(day))) / 2 if i else left
+                right_edge = (x_at(date.fromisoformat(days[i + 1])) + x_at(date.fromisoformat(day))) / 2 if i + 1 < len(days) else right
+                content.append(f'<rect class="band-gap {reason}" x="{left_edge:.2f}" y="{bottom - 4}" '
+                               f'width="{right_edge - left_edge:.2f}" height="4"/>')
     for index, (name, ticks) in enumerate(axes.items()):
         if dual_price and name != "삼성전자":
             continue
@@ -166,6 +175,11 @@ def plot(series, title, missing, unit, *, dual_price=False, axis_units=None, bar
             if band:
                 ratio = (close_ratios or {}).get(day)
                 shown = f"종가 기준 {formatted(ratio)}배" if ratio is not None else "종가 기준 배수 미확보"
+                if band_notes:
+                    observed, source, reason = band_notes.get(day, ("", "", ""))
+                    shown = FORECAST_GAPS.get(reason, shown)
+                    if observed:
+                        shown += f" · 전망 관측일 {observed} · {source}"
             if carried:
                 shown += f" · 전년도 관측 {carried} 이월"
             if consensus_fx and name == "마이크론" and (carried or day) in consensus_fx:
@@ -218,6 +232,9 @@ def plot(series, title, missing, unit, *, dual_price=False, axis_units=None, bar
     for day, label in date_ticks(first, last):
         anchor = "start" if day == first else "end" if day == last else "middle"
         content.append(f'<text x="{x_at(day):.2f}" y="{bottom+18}" text-anchor="{anchor}">{label}</text>')
+    if band_notes:
+        legend.extend(f'<span class="band-gap-label {key}"><i aria-hidden="true"></i>{label}</span>'
+                      for key, label in FORECAST_GAPS.items() if any(note[2] == key for note in band_notes.values()))
     samples = [[day, x, descriptions[day], markers[day]] for day, x in positions.items()]
     data = _text(json.dumps(samples, ensure_ascii=False, separators=(",", ":")))
     figure_class = "trend band-plot" if band else "trend"
@@ -306,19 +323,26 @@ def band_history(watch, company, metric, dates):
     breaks = {day for previous, day in zip(sessions, sessions[1:])
               if ratios.get(previous, 0) <= 0 or (date.fromisoformat(day) - date.fromisoformat(previous)).days > 31}
     by_day = dict(band_basis_curve(days, prices, ratios, breaks, book_updates))
-    return [(d, prices[d], actual_ratios.get(d), by_day.get(d), d in breaks, d in fresh_days) for d in sessions]
+    changes = watch.get("forward_dates", {}).get(metric, {}).get(company, [])
+    starts = [row[0] for row in changes]
+    history = []
+    for day in sessions:
+        index = bisect_right(starts, day) - 1
+        note = changes[index][1:] if index >= 0 else ("", "", "value" if day in ratios else "missing")
+        history.append((day, prices[day], ratios.get(day), by_day.get(day), day in breaks, day in fresh_days, *note))
+    return history
 
 
-def band_window(history, dates):
+def band_window(history, dates, *, show_gaps=False):
     rows = [row for row in history if dates[0] <= row[0] <= dates[1]]
     complete = [row for row in rows if row[3] is not None]
-    if len(complete) < 2:
+    if len(complete) < 2 and (not show_gaps or not rows):
         return rows, {}
     sample = [row[2] for row in complete if row[5]]
-    levels = band_levels(sample if len(sample) >= 2 else [row[2] for row in complete])
+    levels = band_levels(sample if len(sample) >= 2 else [row[2] for row in complete]) if len(complete) >= 2 else []
     guides = [row[3] for row in complete]
-    low, high = min(guides) * levels[0], max(guides) * levels[-1]
-    ticks = axis_ticks([low, high, *(row[1] for row in rows)])
+    bounds = [min(guides) * levels[0], max(guides) * levels[-1]] if levels else []
+    ticks = axis_ticks(bounds + [row[1] for row in rows])
     first, last = map(date.fromisoformat, dates)
     return rows, {"levels": levels, "ticks": ticks, "labels": [(day.isoformat(), label)
                     for day, label in date_ticks(first, last)]}
@@ -328,20 +352,22 @@ def band_chart(watch, company, metric, label, dates=None, *, history=None):
     dates = dates or watch.get("three_years")
     if history is None:
         history = band_history(watch, company, metric, dates)
-    rows, window = band_window(history, dates) if dates else ([], {})
+    forward = metric.endswith("_forward")
+    rows, window = band_window(history, dates, show_gaps=forward) if dates else ([], {})
     if not window:
         return "", f"{label} · 산출 가능한 배수 부족"
     styles, lines = {}, {}
     for i, level in enumerate(window["levels"]):
         name = f"{level:.1f}배"
-        lines[name] = [(day, basis * level) for day, _, _, basis, _, _ in rows if basis is not None]
+        lines[name] = [(row[0], row[3] * level) for row in rows if row[3] is not None]
         styles[name] = f"series-band-{i}"
     lines["종가"] = [(row[0], row[1]) for row in rows]
     styles["종가"] = SERIES_STYLE[company]
     unit = "USD" if company == "마이크론" else "원"
     chart = plot(lines, f"{company} {label} 밴드", "", unit, domain=dates, max_gap_days=31,
                  styles=styles, band=True, close_ratios={row[0]: row[2] for row in rows},
-                 band_breaks={row[0] for row in rows if row[4]})
+                 band_breaks={row[0] for row in rows if row[4]},
+                 band_notes={row[0]: row[6:] for row in rows} if forward else None)
     return chart, ""
 
 
@@ -355,14 +381,17 @@ def adjustable_band(watch, company, metric, label):
     history = band_history(watch, company, metric, (earliest, end))
     first = next((row[0] for row in history if row[3] is not None), end)
     periods = list(band_periods(end, first))
-    windows = [{"label": name, "start": domain[0], **band_window(history, domain)[1]} for name, domain in periods]
+    forward = metric.endswith("_forward")
+    windows = [{"label": name, "start": domain[0], **band_window(history, domain, show_gaps=forward)[1]}
+               for name, domain in periods]
     default = min(3, len(windows) - 1)
     chart, missing = band_chart(watch, company, metric, label, periods[default][1], history=history)
     fallback = chart or empty(missing)
     available = any(window.get("levels") for window in windows)
     if not available or len(windows) == 1:
         return fallback, available
-    data = {"end": end, "windows": windows, "rows": [row[:5] for row in history if row[0] >= periods[-1][1][0]],
+    data = {"end": end, "windows": windows,
+            "rows": [(*row[:5], *row[6:]) if forward else row[:5] for row in history if row[0] >= periods[-1][1][0]],
             "style": SERIES_STYLE[company], "unit": "USD" if company == "마이크론" else "만원",
             "title": f"{company} {label} 밴드. 날짜별 값은 방향키로 이동", "empty": empty(missing or f"{label} · 산출 가능한 배수 부족")}
     payload = json.dumps(data, ensure_ascii=False, separators=(",", ":")).replace("<", r"\u003c")

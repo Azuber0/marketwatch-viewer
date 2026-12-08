@@ -20,4 +20,4 @@ def replace_consensus(watch, verified):
         ratios.update({k: v for k, v in new.get("ratios", {}).items() if k in FORECAST_RATIOS})
         companies[code] = {**old, "ratios": ratios, "estimates": new.get("estimates", [])}
     return {**watch, "series": series, "companies": companies,
-            **{k: verified.get(k, {}) for k in ("consensus_providers", "book_dates", "consensus_fx")}}
+            **{k: verified.get(k, {}) for k in ("consensus_providers", "book_dates", "consensus_fx", "forward_dates")}}
