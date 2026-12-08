@@ -422,7 +422,7 @@ def _overnight_row(symbol, overnight):
     nasdaq = row.get("provider") == "nasdaq_summary"
     if overnight is None or nasdaq:
         href, label = f"https://www.nasdaq.com/market-activity/stocks/{symbol.lower()}", "Nasdaq 종목 원문"
-        if nasdaq and row.get("value") is not None:
+        if nasdaq:
             label = "Nasdaq Last Sale"
     elif npay:
         href, label = f"https://m.stock.naver.com/worldstock/stock/{symbol}.O/total", "Npay 증권"
