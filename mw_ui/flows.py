@@ -57,6 +57,16 @@ def waterfall(ranked, market, market_amount=None, *, investor="foreign"):
 
 
 
+def sector_reconciliation(ranked, market_values):
+    displayed = []
+    for column in range(len(SPOT_INVESTORS)):
+        points = [values[column]["value"] for _, values in ranked if values[column] is not None]
+        displayed.append(sum(points) if points else None)
+    remainder = [market - amount if market is not None and amount is not None else None
+                 for market, amount in zip(market_values, displayed, strict=True)]
+    return displayed, remainder
+
+
 def flow_page(watch):
     from .dashboard import _badge, _panel, _table, _text, formatted, is_output, panel_grid
     from .watch_panels import empty, ownership_panels, plot, point_cell
@@ -158,14 +168,17 @@ def flow_page(watch):
     for scope, market in MARKET_LABELS.items():
         title = f"{market} 업종별 순매수"
         entries = [(n, v) for n, v in watch.get("industries", {}).get(market, []) if n in SECTORS[scope].values()]
-        dates = sorted({p["day"] for _, values in entries for p in values if p})
-        if not dates:
-            sector_panels.append(_panel(title, empty("확인된 업종별 순매수대금이 없습니다."), "억원", market=market))
+        baseline = {label: p for label, p, *_ in spot_tables.get(market, ()) if p and p["unit"] == "KRW"}
+        latest = max((p["day"] for p in baseline.values()), default="")
+        if not latest:
+            latest = max((p["day"] for _, values in entries for p in values if p), default="")
+        status = f"{latest} · 억원" if latest else "억원"
+        if not any(p and p["day"] == latest for _, values in entries for p in values):
+            note = f"{latest} 확정 업종별 순매수대금 미확보" if latest else "확정 업종별 순매수대금 미확보"
+            sector_panels.append(_panel(title, empty(note), "억원", market=market))
             for key in SPOT_INVESTORS:
-                add_waterfall(market, key, "", "억원")
+                add_waterfall(market, key, "", status)
             continue
-        # Use the same market snapshot for the ranking, including old saved dashboards.
-        latest = dates[-1]
         ranked = [(name, [p if p and p["day"] == latest else None
                           for p in (list(values) + [None] * len(SPOT_INVESTORS))[:len(SPOT_INVESTORS)]])
                   for name, values in entries if any(p and p["day"] == latest for p in values)]
@@ -182,13 +195,23 @@ def flow_page(watch):
             rows.append(f'<tr><th scope="row"><span tabindex="0" class="sector-trigger" '
                         f'data-sector-tip="{_text(tip)}" aria-label="{_text(name + " · " + tip)}">'
                         f'{_text(name)}</span></th>{"".join(cells)}</tr>')
-        for key, label in SPOT_INVESTORS.items():
-            totals = [*watch.get("markets", {}).get(market, []), *spot_tables.get(market, [])]
-            market_total = next((p["value"] for investor, current, _, _, base in totals
-                                 if investor == label for p in (current, base)
-                                 if p and p["day"] == latest and p["unit"] == "KRW"), None)
-            bridge = waterfall(ranked, market, market_total, investor=key)
-            add_waterfall(market, key, bridge, f"{latest} · 억원")
+        market_values = [point["value"] if (point := baseline.get(label)) and point["day"] == latest else None
+                         for label in SPOT_INVESTORS.values()]
+        displayed, remainder = sector_reconciliation(ranked, market_values)
+        difference = "표시 업종 외·집계 차이"
+
+        def totals_row(label, values):
+            cells = "".join(f'<td class="number {tone(v)}">{formatted(v / WON_PER_EOK, 0, signed=True)}</td>'
+                            if v is not None else '<td class="number">—</td>' for v in values)
+            return f'<tr class="market-balance"><th scope="row">{label}</th>{cells}</tr>'
+
+        rows.append(totals_row("표시 업종 합계", displayed))
+        rows.append(totals_row(difference, remainder))
+        rows.append(totals_row("시장 전체", market_values))
+        bridge_rows = [*ranked, (difference, [{"value": v} if v is not None else None for v in remainder])]
+        for index, key in enumerate(SPOT_INVESTORS):
+            bridge = waterfall(bridge_rows, market, market_values[index], investor=key)
+            add_waterfall(market, key, bridge, status)
         source_notes = ""
         if not is_output():
             links = dict.fromkeys((p["label"], p["url"]) for _, values in ranked for p in values if p)
@@ -197,6 +220,8 @@ def flow_page(watch):
             if any(p and p["basis"] == "장중·잠정 집계" for _, values in ranked for p in values):
                 source_notes += " · 잠정"
         note = f'<p class="fact-meta">기준일 {_text(latest)} · 외국인 순매수 내림차순 · 업종에 마우스를 올리면 시총 상위 최대 5개 보통주{source_notes}</p>'
+        note += ('<p class="fact-meta">표시 업종 외·집계 차이는 시장 전체에서 표시 업종 합계를 뺀 금액입니다. '
+                 '금액은 원 단위로 계산한 뒤 억원으로 반올림합니다.</p>')
         sector_panels.append(_panel(title, note + _table(industry_columns, "".join(rows), title), "억원", market=market))
     title = "외국인 코스피 개별주식선물 누적 순매수대금"
     days = stock.get("curve", [])

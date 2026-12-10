@@ -677,16 +677,17 @@ def watch_page(cards, watch, example, investor, layout=()):
     short_note = "% · 당일 차입공매도 수량 ÷ 전체 거래량 · FnGuide"
     if watch.get("short_volume_published"):
         short_note += " · 거래범위가 다르면 FnGuide 일별 비중 적용"
-    references = [
-        _panel(title, plot({k: v for k, v in series.get(key, {}).items() if k != "마이크론"}, title, reason, "%", domain=ytd,
-                           max_gap_days=10),
-               ("% · 일별" if key == "daily_loan_ratio" else "%") if is_output() else note)
-        for key, title, note, reason in (
-            ("daily_loan_ratio", "대차잔고비중", "% · 예탁결제원 일별 잔고 ÷ 같은 날 KRX 보통주 상장주식 수 × 100",
-             "같은 거래일의 대차잔고 주수와 보통주 상장주식 수가 필요합니다."),
-            ("daily_short_volume_ratio", "차입공매도비중", short_note, "일별 차입공매도비중 자료가 없습니다."),
-        )
-    ]
+    references = []
+    for key, title, note, reason in (
+        ("daily_loan_ratio", "대차잔고비중", "% · 예탁결제원 일별 잔고 ÷ 같은 날 KRX 보통주 상장주식 수 × 100",
+         "같은 거래일의 대차잔고 주수와 보통주 상장주식 수가 필요합니다."),
+        ("daily_short_volume_ratio", "차입공매도비중", short_note, "일별 차입공매도비중 자료가 없습니다."),
+    ):
+        lines = {name: rows for name, rows in series.get(key, {}).items() if name != "마이크론"}
+        latest = [f"{name} {rows[-1][0]}" for name, rows in lines.items() if rows]
+        caption = f'<p class="fact-meta">최근 관측 · {_text(" · ".join(latest))}</p>' if latest else ""
+        chart = plot(lines, title, reason, "%", domain=ytd, max_gap_days=10)
+        references.append(_panel(title, chart + caption, "% · 일별" if is_output() else note))
     links = " · ".join(f'<a href="https://wcomp.fnguide.com/CompanyInfo/Consensus?cmp_cd={code}" '
                        f'target="_blank" rel="noreferrer">{company}</a>' for code, company in COMPANIES.items() if code != "MU")
     consensus = []
