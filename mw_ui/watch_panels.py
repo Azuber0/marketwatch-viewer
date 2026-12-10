@@ -530,10 +530,11 @@ def company_numbers(company_data):
                 origin_line = (f'<strong>출처</strong> {source_html} · 관측 {_text(basis["day"])}<br>')
                 if not is_output() and basis.get("basis"):
                     origin_line += f'<small>{_text(basis["basis"])}</small><br>'
+                calculation = (fraction + f'{formatted(basis["denominator"])} {_text(measure)}'
+                               if "denominator" in basis else f'종가 기준 {formatted(value)}배')
                 values.append(f'{point_cell({**basis, "value": value})}'
                               f'<small class="fact-meta">종가 {_text(data["quote_day"])} · 대상 {_text(basis["period_end"])}</small>'
-                              f'<details><summary>계산 근거</summary>{origin_line}{fraction}'
-                              f'{formatted(basis["denominator"])} {_text(measure)}</details>')
+                              f'<details><summary>계산 근거</summary>{origin_line}{calculation}</details>')
             else:
                 values.append(_badge("unavailable"))
         rows[name + " (배)"] = values
@@ -738,9 +739,8 @@ def watch_page(cards, watch, example, investor, layout=()):
                       + panel_grid("watch-bottom topic-cards", groups[key]) + '</section>')
     forecast_note = ""
     if watch.get("public_view"):
-        forecast_note = ('<p class="watch-chart-note">삼성전자·SK하이닉스 선행 밴드는 공개 FnGuide 전망을 사용합니다. '
-                         '차트의 날짜별 툴팁에서 전망 관측일과 자료 공백을 확인할 수 있습니다. '
-                         '퀀티와이즈·FactSet을 사용한 과거 선행 밴드는 PC 열람기에서 볼 수 있습니다.</p>')
+        forecast_note = ('<p class="watch-chart-note">삼성전자·SK하이닉스 선행 밴드는 FnGuide(QuantiWise 포함), 마이크론은 FactSet 전망으로 계산합니다. '
+                         '차트의 날짜별 툴팁에서 전망 관측일과 자료 공백을 확인할 수 있습니다.</p>')
     return (f'<div class="watch-wide">{row("primary", "watch-primary")}'
             f'<div>{row("ratios", "watch-bottom ratio-cards")}</div>'
             f'{forecast_note}{row("bands", "watch-bottom band-cards")}<div class="watch-topics">{"".join(topics)}</div>'
